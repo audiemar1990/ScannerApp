@@ -193,6 +193,31 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 .res .nmimg{order:-1;flex:0 0 100%;max-height:60px}
 .nmbox{display:flex;flex-direction:column;gap:6px}
 .nmbox .nmimg{max-height:84px}
+/* live-scan warning card */
+.lv-warn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;width:min(360px,calc(100% - 28px));border-radius:26px;padding:24px 20px 22px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:0 20px 56px rgba(0,0,0,.6);animation:popin .22s ease-out;pointer-events:none}
+.lv-warn[hidden]{display:none}
+.lv-warn .wi{width:70px;height:70px;border-radius:50%;display:grid;place-items:center;font:800 40px/1 var(--display)}
+.lv-warn .wk{font:700 13px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;padding:6px 14px;border-radius:999px}
+.lv-warn .wt{font:700 27px/1.15 var(--display);text-wrap:balance}
+.lv-warn .wb{font:700 38px/1 var(--display);letter-spacing:.04em;padding:8px 22px;border-radius:16px}
+.lv-warn .ws{font-size:16px;line-height:1.45;font-weight:500;max-width:30ch}
+.lv-warn .wn{font-size:13px;font-weight:700;letter-spacing:.03em;opacity:.85}
+.lv-warn.gold{background:linear-gradient(160deg,#fff6d6 0%,#f6dd8b 45%,#e2b445 100%);color:#2e2200;border:3px solid #fff2bd}
+.lv-warn.gold .wi{background:#2e2200;color:#f6dd8b;box-shadow:0 6px 16px rgba(46,34,0,.35)}
+.lv-warn.gold .wk{background:rgba(46,34,0,.14)}
+.lv-warn.gold .wb{background:#2e2200;color:#f6dd8b}
+.lv-warn.red{background:linear-gradient(160deg,#ef5446 0%,#c23b2b 55%,#8f1d12 100%);color:#fff;border:3px solid #ffc2b9}
+.lv-warn.red .wi{background:#fff;color:#c23b2b;box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.lv-warn.red .wk{background:rgba(0,0,0,.24)}
+.notice.gold{background:linear-gradient(135deg,#fff3c4,#f3d27a);color:#4a3500;border:1px solid #e2b445}
+.notice.bad b{font-weight:700}
+/* confirm dialog */
+.cfbox{align-items:center;text-align:center;gap:12px}
+.cfbox .cf-ic{width:60px;height:60px;border-radius:50%;background:var(--bad-soft);color:var(--bad);display:grid;place-items:center;font:800 32px/1 var(--display)}
+.cfbox h2{font-size:21px}
+.cfbox p{font-size:15px;max-width:34ch}
+.cfbox .actions{width:100%;flex-wrap:nowrap;margin-top:4px}
+.btn.solid-danger{background:linear-gradient(135deg,#d6402f,#a92c1e);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 6px 16px rgba(194,59,43,.35)}
 .setseg{display:flex;width:100%}.setseg button{flex:1;padding:11px 4px;font-size:15px}
 .lv-pop-set{font:700 16px/1 var(--display);color:#14305c;background:#e9eef6;border-radius:999px;padding:6px 16px}
 </style>
@@ -628,6 +653,15 @@ function warpBox(img,H,x0r,y0r,x1r,y1r,sc){
 
 // ---------- processing ----------
 function busy(msg){ $('#layer').innerHTML = msg? '<div class="busy" role="status"><div><span class="spin"></span>'+esc(msg)+'</div></div>' : ''; }
+function confirmBox(o){ // every delete / clear / discard asks first. o: {title,msg,ok,onOk}
+  var L=$('#layer');
+  L.innerHTML='<div class="scrim" id="cfScrim"><div class="sheet cfbox" role="alertdialog" aria-modal="true" aria-label="'+esc(o.title)+'"><div class="cf-ic" aria-hidden="true">!</div><h2>'+esc(o.title)+'</h2><p class="muted">'+esc(o.msg)+'</p><div class="actions"><button class="btn big" type="button" id="cfNo">Cancel</button><button class="btn solid-danger big" type="button" id="cfYes">'+esc(o.ok)+'</button></div></div></div>';
+  function close(){ L.innerHTML=''; }
+  $('#cfNo').onclick=close;
+  $('#cfScrim').onclick=function(e){ if(e.target.id==='cfScrim') close(); };
+  $('#cfYes').onclick=function(){ close(); o.onOk(); };
+  try{ $('#cfNo').focus(); }catch(e){}
+}
 function toast(msg){ var t=document.createElement('div'); t.className='toast'; t.textContent=msg; t.setAttribute('role','status'); document.body.appendChild(t); setTimeout(function(){t.remove();},2600); }
 function handleFile(file, mode){
   if(!file) return;
@@ -724,7 +758,7 @@ function scoreHtml(ex,g){
 }
 function checkItems(ex){ var l=[]; for(var q=1;q<=ex.items;q++){ var a=cur.answers[q-1]; if(a==='*'||(cur.flags[q-1]&&!cur.edited[q])) l.push(q); } return l; }
 function checkHtml(ex){
-  var l=checkItems(ex), sb=cur.setOk?'':'<div class="notice" style="margin-bottom:8px"><b>Set not clearly marked.</b> '+(cur.set?'Using Set '+cur.set+', your only key. ':'')+'Tap the right set letter above.</div>';
+  var l=checkItems(ex), sb=(cur.setOk?'':'<div class="notice bad" style="margin-bottom:8px"><b>Set not clearly marked.</b> '+(cur.set?'Using Set '+cur.set+', your only key. ':'')+'Tap the right set letter above.</div>')+((cur.set&&!keyCount(exam(),cur.set))?'<div class="notice gold" style="margin-bottom:8px"><b>No answer key for Set '+cur.set+'.</b> Add it in the Key tab to get a score.</div>':'');
   if(!l.length) return sb||'<div class="notice good">All answers were read clearly.</div>';
   return sb+'<div class="notice"><b>Check '+l.length+' item'+(l.length>1?'s':'')+':</b> '+l.map(function(q){return '<button type="button" data-edit="'+q+'">'+q+'</button>';}).join(' · ')+'</div>';
 }
@@ -751,7 +785,7 @@ function reviewHtml(){
   h+='<div class="card stack"><div id="scoreBox" class="stack" style="gap:10px">'+scoreHtml(ex,g)+'</div><div id="setBox">'+setHtml()+'</div>';
   h+='<div class="nmbox"><label class="small muted" style="font-weight:600" for="stuName">Name written on the sheet</label><img id="nameImg" class="nmimg" alt="Student name from the answer sheet" hidden></div>';
   h+='<div class="field"><label for="stuName">Student name (optional)</label><input id="stuName" class="input" type="text" autocomplete="off" placeholder="Ex. Juan Dela Cruz" value="'+esc(cur.name)+'"></div>';
-  h+= saved ? '<div class="actions"><button class="btn danger" type="button" id="delRes">'+(confirmDelRes?'Tap again to delete':'Delete result')+'</button></div>'
+  h+= saved ? '<div class="actions"><button class="btn danger" type="button" id="delRes">Delete result</button></div>'
             : '<div class="actions"><button class="btn primary big" type="button" id="saveRes">Save result</button><button class="btn" type="button" id="discard">Discard</button></div>';
   h+='</div>';
   if(!saved && cur.markers<8) h+='<div class="notice">Only '+cur.markers+' alignment squares were matched, so the reading may be a little off. Check the sheet below.</div>';
@@ -774,10 +808,18 @@ function mountSheet(base){ // put the straightened sheet picture in the page and
 function bindReview(){
   var ex=exam(), saved=cur.src==='saved', me=cur;
   freeUrls();
-  $('#backBtn').onclick=function(){ cur=null; confirmDelRes=false; render(); };
+  $('#backBtn').onclick=function(){
+    if(saved){ cur=null; confirmDelRes=false; render(); return; }
+    confirmBox({title:'Leave without saving?',msg:'This paper has not been saved. If you go back, the scan is discarded.',ok:'Yes, discard',onOk:function(){ cur=null; render(); }});
+  };
   $('#stuName').oninput=function(e){ cur.name=e.target.value; if(saved){ ex.results.forEach(function(x){ if(x.id===cur.rid) x.name=cur.name; }); save(); } };
   if(saved){
-    $('#delRes').onclick=function(){ if(!confirmDelRes){confirmDelRes=true;this.textContent='Tap again to delete';return;} IMG.del(cur.rid); ex.results=ex.results.filter(function(x){return x.id!==cur.rid;}); save(); cur=null; confirmDelRes=false; tab='results'; render(); toast('Result deleted'); };
+    $('#delRes').onclick=function(){
+      var r=savedRes(), nm=(r&&r.name)||'this paper';
+      confirmBox({title:'Delete this result?',msg:'“'+nm+'” and its scanned picture will be deleted. This cannot be undone.',ok:'Yes, delete',onOk:function(){
+        IMG.del(cur.rid); ex.results=ex.results.filter(function(x){return x.id!==cur.rid;}); save(); cur=null; confirmDelRes=false; tab='results'; render(); toast('Result deleted');
+      }});
+    };
     IMG.get(me.rid).then(function(rec){
       if(cur!==me) return;
       if(rec&&rec.name){ var ni=$('#nameImg'); if(ni){ ni.src=urlOf(rec.name); ni.hidden=false; } }
@@ -795,7 +837,7 @@ function bindReview(){
       savePics(id,cur.base,cur.nameCv);
       var g=grade(ex,cur.answers,cur.set); toast('Saved '+(cur.name.trim()||'paper')+': '+g.correct+'/'+g.total); cur=null; tab='scan'; render(); window.scrollTo(0,0);
     };
-    $('#discard').onclick=function(){ cur=null; render(); };
+    $('#discard').onclick=function(){ confirmBox({title:'Discard this scan?',msg:'This paper has not been saved. If you discard it, the scan and any changes you made are lost.',ok:'Yes, discard',onOk:function(){ cur=null; render(); }}); };
     mountSheet(cur.base);
     $('#sens').oninput=function(e){ S.sens=e.target.value/100; $('#sensV').textContent=e.target.value; redecide(); };
     $('#sens').onchange=save;
@@ -910,7 +952,7 @@ function keyHtml(){
     h+='</div></div>';
   }
   h+='</div>';
-  h+='<div class="card stack"><h3>Delete this exam</h3><p class="small muted">Removes the key and all '+ex.results.length+' saved result'+(ex.results.length===1?'':'s')+'.</p><div class="actions"><button class="btn danger" type="button" id="exDel">'+(confirmDel?'Tap again to delete':'Delete exam')+'</button></div></div>';
+  h+='<div class="card stack"><h3>Delete this exam</h3><p class="small muted">Removes the key and all '+ex.results.length+' saved result'+(ex.results.length===1?'':'s')+'.</p><div class="actions"><button class="btn danger" type="button" id="exDel">Delete exam</button></div></div>';
   return h;
 }
 function bindKey(){
@@ -924,10 +966,18 @@ function bindKey(){
     var K=ex.keys[editSet()]; for(var i=0;i<Math.min(s.length,ex.items);i++) K[i]=s[i];
     save(); keyNotice='Set '+editSet()+': applied '+Math.min(s.length,ex.items)+' answers.'+(s.length>ex.items?' '+(s.length-ex.items)+' extra letters were ignored.':''); keyProblems={}; render();
   };
-  $('#keyClear').onclick=function(){ var K=ex.keys[editSet()]; for(var i=0;i<100;i++) K[i]=''; save(); keyNotice=''; keyProblems={}; render(); };
+  $('#keyClear').onclick=function(){
+    var es=editSet(), n=keyCount(ex,es);
+    if(!n){ toast('Set '+es+' is already empty'); return; }
+    confirmBox({title:'Clear Set '+es+'?',msg:'This removes all '+n+' answers in the Set '+es+' answer key. Papers already saved stay, but they cannot be scored until the key is set again. This cannot be undone.',ok:'Yes, clear Set '+es,onOk:function(){
+      var K=ex.keys[es]; for(var i=0;i<100;i++) K[i]=''; save(); keyNotice=''; keyProblems={}; render(); toast('Set '+es+' cleared');
+    }});
+  };
   $('#exDel').onclick=function(){
-    if(!confirmDel){ confirmDel=true; this.textContent='Tap again to delete'; return; }
-    ex.results.forEach(function(r){ IMG.del(r.id); }); S.exams=S.exams.filter(function(x){return x.id!==ex.id;}); if(!S.exams.length){ S.exams.push(newExam('Quiz 1')); } S.active=S.exams[0].id; confirmDel=false; save(); fillSel(); render(); toast('Exam deleted');
+    var nr=ex.results.length;
+    confirmBox({title:'Delete “'+ex.name+'”?',msg:'This deletes the exam, all 5 answer key sets, and '+nr+' saved paper'+(nr===1?'':'s')+' with their pictures. This cannot be undone.',ok:'Yes, delete exam',onOk:function(){
+      ex.results.forEach(function(r){ IMG.del(r.id); }); S.exams=S.exams.filter(function(x){return x.id!==ex.id;}); if(!S.exams.length){ S.exams.push(newExam('Quiz 1')); } S.active=S.exams[0].id; confirmDel=false; save(); fillSel(); render(); toast('Exam deleted');
+    }});
   };
   $('#main').onclick=function(e){
     var ks=e.target.closest&&e.target.closest('[data-kset]'); if(ks){ ex.kset=ks.getAttribute('data-kset'); save(); keyNotice=''; keyProblems={}; render(); return; }
@@ -1050,6 +1100,7 @@ function openLive(mode){
     '<div class="lv-top"><button class="btn sm" type="button" id="lvClose">✕ Done</button><span class="lv-pill" id="lvCount"></span></div>'+
     '<div class="lv-status" id="lvStatus" role="status" aria-live="polite">Starting camera…</div>'+
     '<div class="lv-pop" id="lvPop" aria-live="polite"></div>'+
+    '<div class="lv-warn" id="lvWarn" role="alert" hidden></div>'+
     '<div class="lv-bottom"><div class="lv-bar"><i id="lvBar"></i></div><div class="lv-last" id="lvLast"></div><button class="btn" type="button" id="lvSnap">Capture now</button></div>';
   document.body.appendChild(el);
   var L=LV={mode:mode,el:el,video:$('#lv',el),guide:$('#lg',el),state:'search',stable:0,need:4,prev:null,miss:0,saved:0,last:'',timer:null,stream:null,running:true,until:0,msg:'',msgUntil:0,ac:null,wl:null};
@@ -1095,7 +1146,9 @@ function tick(){
   }
   drawGuide(det,dw,vw,vh);
   $('#lvBar',L.el).style.width=(L.state==='search'?Math.min(100,L.stable/L.need*100):100)+'%';
-  if(L.msg&&now<L.msgUntil) lvStatus(L.msg,false);
+  var wEl=$('#lvWarn',L.el); if(wEl&&!wEl.hidden&&now>=(L.warnUntil||0)) wEl.hidden=true;
+  if(wEl&&!wEl.hidden) lvStatus('Not saved · see the warning',false);
+  else if(L.msg&&now<L.msgUntil) lvStatus(L.msg,false);
   else if(L.state==='saving') lvStatus('✓ Saved · '+L.last,true);
   else if(L.state==='remove') lvStatus('Saved. Swap in the next paper.',true);
   else if(det) lvStatus('Hold steady…',true);
@@ -1111,6 +1164,13 @@ function showPop(g,n,nCheck,nameURL,rs){
     '<div class="lv-pop-sub">Paper '+n+' saved'+(nCheck?' · check '+nCheck+' item'+(nCheck>1?'s':''):'')+'</div></div>';
   p.classList.add('show'); p.onclick=function(){ hidePop(); };
 }
+function liveWarn(kind,kicker,title,setL,sub,note){ // kind: 'gold' (no key for the shaded set) or 'red' (no set shaded)
+  var L=LV; if(!L) return; var w=$('#lvWarn',L.el); if(!w) return;
+  w.className='lv-warn '+kind;
+  w.innerHTML='<div class="wi" aria-hidden="true">!</div><div class="wk">'+esc(kicker)+'</div><div class="wt">'+esc(title)+'</div>'+(setL?'<div class="wb">SET '+esc(setL)+'</div>':'')+'<div class="ws">'+esc(sub)+'</div><div class="wn">'+esc(note)+'</div>';
+  w.hidden=false; L.warnUntil=performance.now()+2300; L.stable=0; L.prev=null;
+  try{ if(navigator.vibrate) navigator.vibrate([70,60,70]); }catch(e){}
+}
 function hidePop(){ var L=LV; if(!L) return; var p=$('#lvPop',L.el); if(p){ p.classList.remove('show'); p.innerHTML=''; } }
 function capture(manual){
   var L=LV; if(!L||!L.running||L.state!=='search'&&!manual) return;
@@ -1124,9 +1184,14 @@ function capture(manual){
     if(!r.ok||r.markers<8){ fail('Could not read it. Hold steady and try again.'); return; }
     if(L.mode==='key'){ closeLive(); applyKeySheet(r); return; }
     var ex=exam(), ans=r.answers, fl=[], i, rs=resolveSet(ex,r.set);
-    if(!(r.set&&r.set!=='-'&&r.set!=='*'&&LET.indexOf(r.set)>=0)){ // no single set shaded: warn and do not save
-      try{ if(navigator.vibrate) navigator.vibrate([60,60,60]); }catch(e){}
-      fail(r.set==='*'?'⚠ Set not clearly marked: more than one letter is shaded in the Key box.':'⚠ Set not clearly marked: shade the set letter (A–E) in the Key box.'); return;
+    if(!(r.set&&r.set!=='-'&&r.set!=='*'&&LET.indexOf(r.set)>=0)){ // no single set shaded: red warning, nothing is saved
+      if(r.set==='*') liveWarn('red','Set not clearly marked','More than one set is shaded','','Shade only one letter (A–E) in the Key box of the answer sheet.','This paper was not saved');
+      else liveWarn('red','No set shaded','Set not marked','','Shade the set letter (A–E) in the Key box of the answer sheet.','This paper was not saved');
+      return;
+    }
+    if(!keyCount(ex,r.set)){ // set is shaded but you have no answer key for it: gold warning, nothing is saved
+      liveWarn('gold','No answer key','No answer key for this shaded sheet',r.set,'Add the Set '+r.set+' answer key in the Key tab, then scan again.','This paper was not saved');
+      return;
     }
     for(i=0;i<ex.items;i++) if(ans[i]==='*'||r.flags[i]) fl.push(i+1);
     // pictures: the straightened sheet and the name the student wrote
