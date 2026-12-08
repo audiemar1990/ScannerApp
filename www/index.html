@@ -657,14 +657,28 @@ var OCRB=new URL('ocr/',location.href).href.replace(/\/$/,''), OCR={loading:null
 function withTimeout(p,ms,msg){ return new Promise(function(res,rej){ var t=setTimeout(function(){ rej(new Error(msg||'timeout')); },ms); p.then(function(v){ clearTimeout(t); res(v); },function(e){ clearTimeout(t); rej(e); }); }); }
 function ocrScript(url){ return new Promise(function(res,rej){ if(window.Tesseract) return res(); var s=document.createElement('script'); s.src=url; s.onload=function(){res();}; s.onerror=function(){ rej(new Error('OCR files missing in app')); }; document.head.appendChild(s); }); }
 // 100% offline: everything is loaded from the files bundled inside the app (www/ocr). No internet is ever used.
-function ocrMake(){
+var OCR_FILES=['tesseract.min.js','worker.min.js','tesseract-core-simd-lstm.wasm.js','tesseract-core-lstm.wasm.js','eng.traineddata'];
+function ocrCheck(){ // finds out exactly which bundled file the phone cannot open
+  return Promise.all(OCR_FILES.map(function(f){
+    return fetch(OCRB+'/'+f).then(function(r){
+      try{ if(r.body&&r.body.cancel) r.body.cancel(); }catch(e){}
+      if(!r.ok){ var e=new Error('file not found in app: ocr/'+f+' ('+r.status+')'); e.missing=true; throw e; }
+    },function(){ var e=new Error('cannot open ocr/'+f); e.missing=true; throw e; });
+  }));
+}
+function ocrMake(blobMode){
   return ocrScript(OCRB+'/tesseract.min.js').then(function(){
-    return Tesseract.createWorker('eng',1,{logger:function(){},workerPath:OCRB+'/worker.min.js',corePath:OCRB,langPath:OCRB,gzip:true,workerBlobURL:false,cacheMethod:'none'});
+    return Tesseract.createWorker('eng',1,{logger:function(){},workerPath:OCRB+'/worker.min.js',corePath:OCRB,langPath:OCRB,gzip:false,workerBlobURL:!!blobMode,cacheMethod:'none'});
   });
 }
 function ocrWorker(){
   if(OCR.loading) return OCR.loading;
-  OCR.loading=withTimeout(ocrMake(),20000,'OCR files missing in app')
+  OCR.loading=ocrCheck()
+    .then(function(){
+      return withTimeout(ocrMake(false),90000,'reader start timed out').catch(function(e1){   // second try with the other worker mode
+        return withTimeout(ocrMake(true),90000,'reader start timed out').catch(function(e2){ throw new Error(String((e1&&e1.message)||e1)+' / '+String((e2&&e2.message)||e2)); });
+      });
+    })
     .then(function(w){
       return Promise.resolve(w.setParameters({tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,'- ",tessedit_pageseg_mode:'7',preserve_interword_spaces:'1'})).then(function(){ return w; });
     });
@@ -710,10 +724,10 @@ function ocrName(cv){
   return ocrWorker().then(function(w){ return w.recognize(pc); }).then(function(r){
     var conf=r&&r.data?r.data.confidence:0, t=cleanName(r&&r.data?r.data.text:'');
     return {text:conf>=35?t:'',done:true};
-  }).catch(function(e){ return {text:'',done:false,off:true,err:String((e&&e.message)||e||'').slice(0,90)}; });
+  }).catch(function(e){ return {text:'',done:false,off:true,err:String((e&&e.message)||e||'').slice(0,160)}; });
 }
 function setNameHint(t,bad){ var e=$('#nameHint'); if(e){ e.textContent=t||''; e.style.color=bad?'var(--bad)':''; } }
-function nameOffHint(err){ return 'Name reader could not start'+(err?' ('+err+')':'')+'. Type the name, or reinstall the app (the offline reader files are missing).'; }
+function nameOffHint(err){ return 'Name reader could not start'+(err?' ('+err+')':'')+'. Tap Read name again, or type the name.'; }
 function autoName(c,force){ // fresh scan: read the name and fill the Student name box
   if(!c||!c.nameCv) return; if(force) c.name=''; setNameHint('Reading the name…');
   ocrName(c.nameCv).then(function(r){
