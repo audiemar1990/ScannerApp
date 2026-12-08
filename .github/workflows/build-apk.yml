@@ -15,9 +15,21 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Install and add Android
+      - name: Install packages
+        run: npm install
+      - name: Bundle the offline name reader (OCR)
         run: |
-          npm install
+          mkdir -p www/ocr
+          cp node_modules/tesseract.js/dist/tesseract.min.js www/ocr/
+          cp node_modules/tesseract.js/dist/worker.min.js www/ocr/
+          cp node_modules/tesseract.js-core/tesseract-core*lstm*.js www/ocr/
+          cp node_modules/tesseract.js-core/tesseract-core*lstm*.wasm www/ocr/ 2>/dev/null || true
+          f=$(find node_modules/@tesseract.js-data/eng -name 'eng.traineddata.gz' | grep best_int | head -1)
+          if [ -z "$f" ]; then f=$(find node_modules/@tesseract.js-data/eng -name 'eng.traineddata.gz' | head -1); fi
+          cp "$f" www/ocr/eng.traineddata.gz
+          ls -la www/ocr
+      - name: Add Android
+        run: |
           npx cap add android
           npx cap sync android
       - name: Allow camera
