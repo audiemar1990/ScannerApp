@@ -39,6 +39,10 @@ jobs:
           d=android/app/src/main/assets/public/ocr
           ls -la $d
           for f in tesseract.min.js worker.min.js tesseract-core-simd-lstm.wasm.js tesseract-core-lstm.wasm.js eng.traineddata; do test -s $d/$f || { echo "MISSING $f"; exit 1; }; done
+      - name: Apply ScanGrade icon
+        run: |
+          cp -r resources/android/res/. android/app/src/main/res/
+          ls android/app/src/main/res/mipmap-xxxhdpi android/app/src/main/res/mipmap-anydpi-v26
       - name: Allow camera
         run: |
           f=android/app/src/main/AndroidManifest.xml
@@ -51,5 +55,5 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: SheetScanner-APK
+          name: ScanGrade-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
