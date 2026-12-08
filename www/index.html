@@ -218,7 +218,9 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 .cfbox p{font-size:15px;max-width:34ch}
 .cfbox .actions{width:100%;flex-wrap:nowrap;margin-top:4px}
 .btn.solid-danger{background:linear-gradient(135deg,#d6402f,#a92c1e);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 6px 16px rgba(194,59,43,.35)}
-.setseg{display:flex;width:100%}.setseg button{flex:1;padding:11px 4px;font-size:15px}
+.setseg{display:flex;width:100%}
+#nameHint:empty{display:none}
+#nameHint{color:var(--good)}.setseg button{flex:1;padding:11px 4px;font-size:15px}
 .lv-pop-set{font:700 16px/1 var(--display);color:#14305c;background:#e9eef6;border-radius:999px;padding:6px 16px}
 </style>
 
@@ -651,6 +653,78 @@ function warpBox(img,H,x0r,y0r,x1r,y1r,sc){
   var cv=document.createElement('canvas'); cv.width=W; cv.height=Hh; cv.getContext('2d').putImageData(out,0,0); return cv;
 }
 
+// ---------- name reader (offline OCR; the files in www/ocr are added by the GitHub build) ----------
+var OCRB=new URL('ocr/',location.href).href.replace(/\/$/,''), OCR={loading:null};
+function ocrScript(){ return new Promise(function(res,rej){ if(window.Tesseract) return res(); var s=document.createElement('script'); s.src=OCRB+'/tesseract.min.js'; s.onload=function(){res();}; s.onerror=function(){ rej(new Error('ocr-missing')); }; document.head.appendChild(s); }); }
+function ocrWorker(){
+  if(OCR.loading) return OCR.loading;
+  OCR.loading=ocrScript().then(function(){
+    return Tesseract.createWorker('eng',1,{workerPath:OCRB+'/worker.min.js',corePath:OCRB,langPath:OCRB,gzip:true,workerBlobURL:false,cacheMethod:'none',logger:function(){}});
+  }).then(function(w){
+    return Promise.resolve(w.setParameters({tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,'- ",tessedit_pageseg_mode:'7',preserve_interword_spaces:'1'})).then(function(){ return w; });
+  });
+  OCR.loading.catch(function(){ OCR.loading=null; });
+  return OCR.loading;
+}
+function ocrWarm(){ ocrWorker().catch(function(){}); }
+// crops inside the Name box, checks that something is written, and makes clean black-on-white text for the reader. null = nothing written
+function ocrPrep(src){
+  var insX=Math.round(src.height*0.12), insY=Math.round(src.height*0.15), w=src.width-2*insX, h=src.height-2*insY;
+  if(w<40||h<16) return null;
+  var S=3, c=document.createElement('canvas'); c.width=w*S; c.height=h*S;
+  var x=c.getContext('2d',{willReadFrequently:true}); x.imageSmoothingQuality='high'; x.drawImage(src,insX,insY,w,h,0,0,c.width,c.height);
+  var W=c.width, H=c.height, n=W*H, d=x.getImageData(0,0,W,H).data, g=new Uint8Array(n), hist=new Uint32Array(256), i, v;
+  for(i=0;i<n;i++){ v=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8; g[i]=v; hist[v]++; }
+  var acc=0, paper=255; for(i=0;i<256;i++){ acc+=hist[i]; if(acc>=n*0.9){ paper=i; break; } }
+  var dark=0, lim=paper*0.68, band=2*S, px, py;
+  for(i=0;i<n;i++){ px=i%W; py=(i-px)/W; if(px<band||py<band||px>=W-band||py>=H-band) continue; if(g[i]<lim) dark++; }
+  if(dark/n<0.004||paper<60) return null;                      // empty box
+  var tot=n, sum=0, sB=0, wB=0, best=0, thr=128, wF, mB, mF;   // Otsu threshold
+  for(i=0;i<256;i++) sum+=i*hist[i];
+  for(i=0;i<256;i++){ wB+=hist[i]; if(!wB) continue; wF=tot-wB; if(!wF) break; sB+=i*hist[i]; mB=sB/wB; mF=(sum-sB)/wF; var bt=wB*wF*(mB-mF)*(mB-mF); if(bt>best){ best=bt; thr=i; } }
+  thr=Math.max(paper*0.5,Math.min(paper*0.8,thr));
+  var pad=30, o=document.createElement('canvas'); o.width=W+2*pad; o.height=H+2*pad;
+  var ox=o.getContext('2d'); ox.fillStyle='#fff'; ox.fillRect(0,0,o.width,o.height);
+  var im=ox.createImageData(W,H), od=im.data;
+  for(i=0;i<n;i++){ px=i%W; py=(i-px)/W; var ink=g[i]<thr && !(px<band||py<band||px>=W-band||py>=H-band), q=i*4; od[q]=od[q+1]=od[q+2]=ink?0:255; od[q+3]=255; }
+  ox.putImageData(im,pad,pad); return o;
+}
+function cleanName(t){
+  t=String(t||'').replace(/[\r\n]+/g,' ').replace(/[^A-Za-z.,'\- ]/g,'').replace(/\s+/g,' ').trim().replace(/^[.,'\- ]+|[,'\- ]+$/g,'').replace(/^[Il|]\s+/,'').replace(/\s+[Il]$/,'');
+  return (t.match(/[A-Za-z]/g)||[]).length>=2 ? t : '';
+}
+// -> {text, done, off}. text '' = nothing written / not readable. off = the reader files are not in this build
+function ocrName(cv){
+  var pc=null; try{ pc=ocrPrep(cv); }catch(e){ pc=null; }
+  if(!pc) return Promise.resolve({text:'',done:true});
+  return ocrWorker().then(function(w){ return w.recognize(pc); }).then(function(r){
+    var conf=r&&r.data?r.data.confidence:0, t=cleanName(r&&r.data?r.data.text:'');
+    return {text:conf>=35?t:'',done:true};
+  }).catch(function(){ return {text:'',done:false,off:true}; });
+}
+function setNameHint(t){ var e=$('#nameHint'); if(e) e.textContent=t||''; }
+function nameOffHint(){ return 'The name reader is not in this app build yet, so type the name.'; }
+function autoName(c){ // fresh scan: read the name and fill the Student name box
+  if(!c||!c.nameCv) return; setNameHint('Reading the name…');
+  ocrName(c.nameCv).then(function(r){
+    c.ocrDone=r.done; if(cur!==c) return;
+    if(r.off){ setNameHint(nameOffHint()); return; }
+    if(r.text&&!c.name){ c.name=r.text; var el=$('#stuName'); if(el) el.value=r.text; setNameHint('Name read from the sheet. Check the spelling.'); }
+    else setNameHint('');
+  });
+}
+function blobCanvas(blob){ return new Promise(function(res,rej){ var im=new Image(); im.onload=function(){ var c=document.createElement('canvas'); c.width=im.naturalWidth; c.height=im.naturalHeight; c.getContext('2d').drawImage(im,0,0); res(c); }; im.onerror=rej; im.src=urlOf(blob); }); }
+function autoNameSaved(me,blob){ // saved paper with no name yet: read it from the stored name picture
+  var r0=savedRes(); if(!r0||r0.name||r0.ocr) return; setNameHint('Reading the name…');
+  blobCanvas(blob).then(ocrName).then(function(r){
+    if(r.done) r0.ocr=1;
+    if(r.text&&!r0.name){ r0.name=r.text; }
+    save(); if(cur!==me) return;
+    if(r.off){ setNameHint(nameOffHint()); return; }
+    if(r.text&&!me.name){ me.name=r.text; var el=$('#stuName'); if(el) el.value=r.text; setNameHint('Name read from the sheet. Check the spelling.'); } else setNameHint('');
+  }).catch(function(){ setNameHint(''); });
+}
+
 // ---------- processing ----------
 function busy(msg){ $('#layer').innerHTML = msg? '<div class="busy" role="status"><div><span class="spin"></span>'+esc(msg)+'</div></div>' : ''; }
 function confirmBox(o){ // every delete / clear / discard asks first. o: {title,msg,ok,onOk}
@@ -663,7 +737,7 @@ function confirmBox(o){ // every delete / clear / discard asks first. o: {title,
   try{ $('#cfNo').focus(); }catch(e){}
 }
 function toast(msg){ var t=document.createElement('div'); t.className='toast'; t.textContent=msg; t.setAttribute('role','status'); document.body.appendChild(t); setTimeout(function(){t.remove();},2600); }
-function handleFile(file, mode){
+function handleFile(file, mode){ ocrWarm();
   if(!file) return;
   busy(mode==='key'?'Reading the answer key sheet…':'Reading the sheet…');
   setTimeout(function(){
@@ -675,7 +749,7 @@ function handleFile(file, mode){
       var sc=0.6, base=warp(img,r.H,sc);
       var nameCv=warpBox(img,r.H,NAME_BOX[0],NAME_BOX[1],NAME_BOX[2],NAME_BOX[3],NAME_SC);
       var rs=resolveSet(exam(),r.set); cur={src:'scan',set:rs.set,setOk:rs.ok,setF:r.setF,setEdited:false,scale:sc,base:base,nameCv:nameCv,nameURL:nameCv.toDataURL('image/jpeg',0.88),f:r.f,answers:r.answers.slice(),flags:r.flags.slice(),edited:{},markers:r.markers,name:''};
-      busy(''); render(); window.scrollTo(0,0);
+      busy(''); render(); window.scrollTo(0,0); autoName(cur);
     }).catch(function(){ busy(''); failMsg={ok:false,found:0,error:true}; render(); });
   },40);
 }
@@ -784,7 +858,7 @@ function reviewHtml(){
   var h='<button class="btn back-btn" type="button" id="backBtn"><span class="bi" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>'+(saved?'Back to Results':'Scan another sheet')+'</button>';
   h+='<div class="card stack"><div id="scoreBox" class="stack" style="gap:10px">'+scoreHtml(ex,g)+'</div><div id="setBox">'+setHtml()+'</div>';
   h+='<div class="nmbox"><label class="small muted" style="font-weight:600" for="stuName">Name written on the sheet</label><img id="nameImg" class="nmimg" alt="Student name from the answer sheet" hidden></div>';
-  h+='<div class="field"><label for="stuName">Student name (optional)</label><input id="stuName" class="input" type="text" autocomplete="off" placeholder="Ex. Juan Dela Cruz" value="'+esc(cur.name)+'"></div>';
+  h+='<div class="field"><label for="stuName">Student name (optional)</label><input id="stuName" class="input" type="text" autocomplete="off" placeholder="Ex. Juan Dela Cruz" value="'+esc(cur.name)+'"><p class="small" id="nameHint" role="status"></p></div>';
   h+= saved ? '<div class="actions"><button class="btn danger" type="button" id="delRes">Delete result</button></div>'
             : '<div class="actions"><button class="btn primary big" type="button" id="saveRes">Save result</button><button class="btn" type="button" id="discard">Discard</button></div>';
   h+='</div>';
@@ -822,7 +896,7 @@ function bindReview(){
     };
     IMG.get(me.rid).then(function(rec){
       if(cur!==me) return;
-      if(rec&&rec.name){ var ni=$('#nameImg'); if(ni){ ni.src=urlOf(rec.name); ni.hidden=false; } }
+      if(rec&&rec.name){ var ni=$('#nameImg'); if(ni){ ni.src=urlOf(rec.name); ni.hidden=false; } if(!me.name) autoNameSaved(me,rec.name); }
       if(rec&&rec.sheet){
         var im=new Image(); im.onload=function(){ if(cur===me) mountSheet(im); };
         im.onerror=function(){ var w=$('#sheetWait'); if(w) w.textContent='The scanned picture could not be opened.'; };
@@ -833,7 +907,7 @@ function bindReview(){
     var ni=$('#nameImg'); if(ni&&cur.nameURL){ ni.src=cur.nameURL; ni.hidden=false; }
     $('#saveRes').onclick=function(){
       var id=uid(), fl=checkItems(ex).join(',');
-      ex.results.push({id:id,name:cur.name.trim(),ts:Date.now(),a:cur.answers.join(''),fl:fl,img:1,s:cur.set}); if(!cur.setOk) ex.results[ex.results.length-1].sf=1; save();
+      ex.results.push({id:id,name:cur.name.trim(),ts:Date.now(),a:cur.answers.join(''),fl:fl,img:1,s:cur.set,ocr:cur.ocrDone?1:0}); if(!cur.setOk) ex.results[ex.results.length-1].sf=1; save();
       savePics(id,cur.base,cur.nameCv);
       var g=grade(ex,cur.answers,cur.set); toast('Saved '+(cur.name.trim()||'paper')+': '+g.correct+'/'+g.total); cur=null; tab='scan'; render(); window.scrollTo(0,0);
     };
@@ -1092,7 +1166,7 @@ function drawGuide(det,dw,vw,vh){
     brackets(x,rect,'rgba(255,255,255,.95)',6);
   }
 }
-function openLive(mode){
+function openLive(mode){ ocrWarm();
   if(LV) return;
   if(!window.isSecureContext||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ toast('Live camera needs an https link. Opening the normal camera instead.'); pendingMode=mode; $(mode==='key'?'#keyCam':'#camIn').click(); return; }
   var el=document.createElement('div'); el.className='live'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Live scan');
@@ -1200,6 +1274,11 @@ function capture(manual){
     var rid=uid();
     ex.results.push({id:rid,name:'',ts:Date.now(),a:ans.join(''),fl:fl.join(','),img:1,s:rs.set}); if(!rs.ok) ex.results[ex.results.length-1].sf=1; save();
     savePics(rid,baseCv,nameCv);
+    if(nameCv) ocrName(nameCv).then(function(o){ // read the name in the background; it shows up in Results by itself
+      var rec=null; ex.results.forEach(function(x){ if(x.id===rid) rec=x; }); if(!rec) return;
+      if(o.done) rec.ocr=1; if(o.text&&!rec.name) rec.name=o.text; save();
+      if(rec.name){ var t=document.querySelector('[data-open="'+rid+'"] .ttl'); if(t){ t.textContent=rec.name; t.setAttribute('data-typed','1'); t.hidden=false; } }
+    });
     var g=grade(ex,ans,rs.set);
     L.saved++; L.last='Paper '+ex.results.length+(rs.set?' · Set '+rs.set+(rs.ok?'':'?'):' · no set')+': '+(g.total?g.correct+'/'+g.total:'no key set')+(fl.length?' · check '+fl.length:'');
     showPop(g,ex.results.length,fl.length,nameURL,rs);
