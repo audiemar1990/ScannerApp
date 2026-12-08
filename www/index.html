@@ -563,6 +563,7 @@ var S = null;
 try{ S = JSON.parse(store.get(KEYNAME)||'null'); }catch(e){ S=null; }
 if(!S || !S.exams || !S.exams.length){ var e0=newExam('Quiz 1'); S={exams:[e0],active:e0.id,sens:0.2}; }
 if(!S.sens) S.sens=0.2;
+if(!(S.ring>=8&&S.ring<=40)) S.ring=23;   // radius of the circles drawn on the scanned sheet (sheet pixels)
 // older saves had one key per exam: it becomes Set A, and old papers are graded against Set A
 S.exams.forEach(function(ex){
   if(!ex.keys){ ex.keys={A:(ex.key||blankKey()).slice()}; }
@@ -820,13 +821,13 @@ function marksFor(q){ // q is 1-based; bubble indexes with a mark
   var cut=Math.max(S.sens,0.6*mx), m=[]; if(mx<S.sens) return m; for(k=0;k<5;k++) if(v[k]>=cut) m.push(k); return m;
 }
 function ring(ctx,q,k,color,fill,dash){
-  var c=OMR.bubbleCenter(q,k), sc=cur.scale; ctx.beginPath(); ctx.arc(c[0]*sc,c[1]*sc,23*sc,0,6.2832);
+  var c=OMR.bubbleCenter(q,k), sc=cur.scale; ctx.beginPath(); ctx.arc(c[0]*sc,c[1]*sc,S.ring*sc,0,6.2832);
   if(fill){ctx.fillStyle=fill;ctx.fill();}
   ctx.lineWidth=(dash?2.6:3.4)*sc*1.2; ctx.strokeStyle=color; ctx.setLineDash(dash?[5*sc*1.2,4*sc*1.2]:[]); ctx.stroke(); ctx.setLineDash([]);
 }
 function setRing(ctx){
   var si=cur.set?LET.indexOf(cur.set):-1; if(si<0) return;
-  var c=OMR.setCenter(si), sc=cur.scale; ctx.beginPath(); ctx.arc(c[0]*sc,c[1]*sc,23*sc,0,6.2832);
+  var c=OMR.setCenter(si), sc=cur.scale; ctx.beginPath(); ctx.arc(c[0]*sc,c[1]*sc,S.ring*sc,0,6.2832);
   ctx.fillStyle='rgba(20,48,92,.18)'; ctx.fill(); ctx.lineWidth=3.4*sc*1.2; ctx.strokeStyle='#14305c'; ctx.setLineDash([]); ctx.stroke();
 }
 function savedRes(){ var ex=exam(), r=null; ex.results.forEach(function(x){ if(x.id===cur.rid) r=x; }); return r; }
@@ -899,6 +900,7 @@ function sheetCardHtml(scan){
   var h='<div class="card stack"><div class="row" style="justify-content:space-between"><h3>Scanned sheet</h3><div class="seg" role="group" aria-label="Zoom"><button type="button" data-zoom="0" aria-pressed="'+(!zoom)+'">Fit</button><button type="button" data-zoom="1" aria-pressed="'+zoom+'">Zoom</button></div></div>'+
     '<div class="legend"><span><i style="border-color:#17a35e"></i>correct</span><span><i style="border-color:#d6402f"></i>wrong</span><span><i style="border-color:#2a62d6;border-style:dashed"></i>right answer</span><span><i style="border-color:#d98a0b"></i>double-marked</span></div>'+
     '<div class="sheetbox'+(zoom?' zoom':'')+'" id="sheetBox"><p class="small muted" style="padding:14px" id="sheetWait">Loading the scanned sheet…</p></div><p class="small muted">Tap a bubble to change that answer. Tap it again to clear it.</p>';
+  h+='<div class="field"><label for="ringSz">Circle size: <span id="ringV">'+Math.round(S.ring/23*100)+'</span>%</label><input id="ringSz" type="range" min="8" max="32" step="1" value="'+S.ring+'"><div class="row small muted" style="justify-content:space-between"><span>Smaller</span><span>Bigger</span></div></div>';
   if(scan) h+='<div class="field"><label for="sens">Marking sensitivity: <span id="sensV">'+Math.round(S.sens*100)+'</span></label><input id="sens" type="range" min="10" max="40" step="1" value="'+Math.round(S.sens*100)+'"><div class="row small muted" style="justify-content:space-between"><span>Reads light pencil</span><span>Ignores smudges</span></div></div>';
   return h+'</div>';
 }
@@ -921,6 +923,7 @@ function mountSheet(base){ // put the straightened sheet picture in the page and
   var box=$('#sheetBox'); if(!box||!cur) return;
   var ex=exam();
   cur.base=base; cur.scale=SHEET_SC;
+  var rz=$('#ringSz'); if(rz){ rz.oninput=function(e){ S.ring=+e.target.value; $('#ringV').textContent=Math.round(S.ring/23*100); paint(); }; rz.onchange=save; }
   var cv=document.createElement('canvas'); cv.width=base.width; cv.height=base.height; cur.canvas=cv; box.innerHTML=''; box.appendChild(cv); paint();
   cv.onclick=function(ev){
     var r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*cv.width/r.width/cur.scale, y=(ev.clientY-r.top)*cv.height/r.height/cur.scale, best=null, bd=26; for(var sk=0;sk<5;sk++){ var sc2=OMR.setCenter(sk); if(Math.hypot(sc2[0]-x,sc2[1]-y)<24){ setSet(LET[sk]); return; } }
