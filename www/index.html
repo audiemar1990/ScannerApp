@@ -975,19 +975,41 @@ function scanHtml(){
 // ---------- saving files (works in the browser and inside the Android app) ----------
 function b64ToBytes(b64){ var bin=atob(b64), n=bin.length, u=new Uint8Array(n); for(var i=0;i<n;i++) u[i]=bin.charCodeAt(i); return u; }
 function bytesToB64(u8){ var s='', CH=0x8000; for(var i=0;i<u8.length;i+=CH) s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH)); return btoa(s); }
-function saveFile(name,data,mime){
-  var u8 = typeof data==='string' ? new TextEncoder().encode(data) : data;
-  var cap=window.Capacitor, P=cap&&cap.Plugins, native=!!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
-  if(native){
-    if(!(P&&P.Filesystem&&P.Share)) return Promise.reject(new Error('plugins'));
-    return P.Filesystem.writeFile({path:name,data:bytesToB64(u8),directory:'CACHE'}).then(function(r){
-      return P.Share.share({title:name,url:r.uri,dialogTitle:'Save or share '+name});
-    }).then(function(){ return 'shared'; },function(e){ if(e&&/cancel/i.test(String(e.message||e))) return 'cancelled'; throw e; });
-  }
+var SAVE_DIR='ScanGrade', savedWhere='';
+function isNative(){ var cap=window.Capacitor; return !!(cap&&cap.isNativePlatform&&cap.isNativePlatform()); }
+function browserSave(name,u8,mime){
   var blob=new Blob([u8],{type:mime}), url=URL.createObjectURL(blob), a=document.createElement('a');
   a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(url); },4000);
-  return Promise.resolve('saved');
 }
+// Share sheet (Gmail, Messenger, Bluetooth, ...). The file is written to the app cache first.
+function shareFile(name,data,mime){
+  var u8 = typeof data==='string' ? new TextEncoder().encode(data) : data;
+  var cap=window.Capacitor, P=cap&&cap.Plugins;
+  if(!isNative()){ browserSave(name,u8,mime); return Promise.resolve('saved'); }
+  if(!(P&&P.Filesystem&&P.Share)) return Promise.reject(new Error('plugins'));
+  return P.Filesystem.writeFile({path:name,data:bytesToB64(u8),directory:'CACHE'}).then(function(r){
+    return P.Share.share({title:name,url:r.uri,dialogTitle:'Share '+name});
+  }).then(function(){ return 'shared'; },function(e){ if(e&&/cancel/i.test(String(e.message||e))) return 'cancelled'; throw e; });
+}
+// Save: in the phone app the file goes straight into the phone's Documents/ScanGrade folder (no sharing needed).
+// If the phone refuses, it falls back to the share sheet so the file is never lost.
+function saveFile(name,data,mime){
+  var u8 = typeof data==='string' ? new TextEncoder().encode(data) : data;
+  var cap=window.Capacitor, P=cap&&cap.Plugins;
+  savedWhere='';
+  if(!isNative()){ browserSave(name,u8,mime); return Promise.resolve('saved'); }
+  if(!(P&&P.Filesystem)) return Promise.reject(new Error('plugins'));
+  var F=P.Filesystem;
+  var perm = F.checkPermissions ? F.checkPermissions().then(function(st){
+    if(st&&st.publicStorage&&st.publicStorage!=='granted'&&F.requestPermissions) return F.requestPermissions();
+  }).catch(function(){}) : Promise.resolve();
+  return perm.then(function(){
+    return F.writeFile({path:SAVE_DIR+'/'+name,data:bytesToB64(u8),directory:'DOCUMENTS',recursive:true});
+  }).then(function(){ savedWhere='Documents/'+SAVE_DIR; return 'saved'; },function(){
+    return shareFile(name,u8,mime);   // could not write to the phone storage: let the user pick where to save
+  });
+}
+function savedMsg(label){ return savedWhere ? label+' saved in your phone: '+savedWhere : label+' downloaded'; }
 function saveFail(e){ toast(e&&e.message==='plugins' ? 'Saving needs the updated package.json on GitHub. See the steps.' : 'Could not save the file.'); }
 function jpegInfo(u8){ // width, height, components from the first SOF marker
   var i=2; while(i<u8.length-9){ if(u8[i]!==0xFF){ i++; continue; } var m=u8[i+1];
@@ -1030,9 +1052,9 @@ function sheetTabHtml(){
 }
 function bindSheetTab(){
   document.querySelectorAll('[data-pg]').forEach(function(b){ b.onclick=function(){ pdfSize=b.getAttribute('data-pg'); document.querySelectorAll('[data-pg]').forEach(function(x){ x.setAttribute('aria-pressed',String(x===b)); }); }; });
-  $('#dlJpg').onclick=function(){ saveFile('NJVCF-answer-sheet.jpg',sheetBytes(),'image/jpeg').then(function(r){ if(r==='saved') toast('Picture downloaded'); },saveFail); };
+  $('#dlJpg').onclick=function(){ saveFile('NJVCF-answer-sheet.jpg',sheetBytes(),'image/jpeg').then(function(r){ if(r==='saved') toast(savedMsg('Picture')); },saveFail); };
   $('#dlPdf').onclick=function(){
-    try{ var pg=PAGES[pdfSize], pdf=buildPdf(sheetBytes(),pg.w,pg.h,14); saveFile('NJVCF-answer-sheet-'+pdfSize+'.pdf',pdf,'application/pdf').then(function(r){ if(r==='saved') toast('PDF downloaded'); },saveFail); }
+    try{ var pg=PAGES[pdfSize], pdf=buildPdf(sheetBytes(),pg.w,pg.h,14); saveFile('NJVCF-answer-sheet-'+pdfSize+'.pdf',pdf,'application/pdf').then(function(r){ if(r==='saved') toast(savedMsg('PDF')); },saveFail); }
     catch(e){ toast('Could not make the PDF.'); }
   };
 }
@@ -1110,7 +1132,7 @@ function resultsHtml(){
     miss.sort(function(a,b){return a.p-b.p||a.q-b.q;}); miss=miss.slice(0,5).filter(function(m){return m.p<100;});
     if(miss.length) h+='<div class="card stack"><h3>Most missed items'+(usedSets.length>1?' · Set '+L:'')+'</h3><div class="chips">'+miss.map(function(m){return '<span class="chip '+(m.p<50?'bad':'warn')+'">#'+m.q+' · '+m.p+'% correct</span>';}).join('')+'</div></div>';
   });
-  h+='<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h3>Saved papers</h3><div class="actions"><button class="btn sm" type="button" id="csvDl">Download CSV</button><button class="btn sm" type="button" id="csvCopy">Copy</button></div></div>';
+  h+='<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h3>Saved papers</h3><div class="actions"><button class="btn sm" type="button" id="csvDl">Download CSV</button><button class="btn sm" type="button" id="csvShare">Share</button><button class="btn sm" type="button" id="csvCopy">Copy</button></div></div>';
   rs.forEach(function(r,i){
     var g=grade(ex,resAnswers(r),r.s), n=ex.results.indexOf(r)+1;
     h+='<button type="button" class="res" data-open="'+r.id+'"><img class="nmimg" data-nm="'+r.id+'" alt="Student name" hidden><div class="nm"><b class="ttl"'+(r.name?' data-typed="1"':'')+'>'+esc(r.name||('Paper '+n))+'</b><span class="small muted">'+fmtDate(r.ts)+'</span> '+setChip(r)+(r.fl?' <span class="chip warn">check '+r.fl.split(',').length+'</span>':'')+'<div class="bar"><i class="'+(g.pct<50?'low':g.pct<75?'mid':'')+'" style="width:'+g.pct+'%"></i></div></div><div class="sc">'+g.correct+'/'+g.total+'<div class="small muted" style="font-weight:500">'+g.pct+'%</div></div></button>';
@@ -1145,7 +1167,11 @@ function bindResults(){
   };
   var dl=$('#csvDl'); if(dl) dl.onclick=function(){
     var name=(ex.name.replace(/[^\w\- ]+/g,'').trim()||'results').replace(/\s+/g,'-')+'-results.csv';
-    saveFile(name,'\ufeff'+csvText(ex),'text/csv').then(function(r){ if(r==='saved') toast('CSV downloaded'); },saveFail);
+    saveFile(name,'\ufeff'+csvText(ex),'text/csv').then(function(r){ if(r==='saved') toast(savedMsg('CSV')); },saveFail);
+  };
+  var sh=$('#csvShare'); if(sh) sh.onclick=function(){
+    var name=(ex.name.replace(/[^\w\- ]+/g,'').trim()||'results').replace(/\s+/g,'-')+'-results.csv';
+    shareFile(name,'\ufeff'+csvText(ex),'text/csv').then(function(r){ if(r==='saved') toast('CSV downloaded'); },saveFail);
   };
   var cp=$('#csvCopy'); if(cp) cp.onclick=function(){ var t=csvText(ex); (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast('CSV copied');},function(){ var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('CSV copied');}catch(e){toast('Copy not allowed here');} ta.remove(); }); };
 }
