@@ -182,14 +182,61 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 .lv-bar i{display:block;height:100%;width:0;background:#22c55e;transition:width .2s}
 .lv-last{min-height:20px;text-align:center;font-size:14px;font-weight:600}
 /* center success popup (live scan) */
-.lv-pop{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.35)}
+.lv-pop{position:absolute;left:0;right:0;top:calc(114px + env(safe-area-inset-top,0px));z-index:5;display:none;justify-content:center;padding:0 16px;pointer-events:none}
 .lv-pop.show{display:flex}
-.lv-pop-card{width:min(340px,100%);background:#fff;color:#0f2038;border-radius:22px;padding:20px 18px 18px;text-align:center;box-shadow:0 14px 44px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:8px;animation:popin .25s ease-out}
+.lv-pop-card{width:min(340px,100%);background:#fff;color:#0f2038;border-radius:22px;padding:20px 18px 18px;text-align:center;box-shadow:0 14px 44px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;gap:8px;animation:popin .25s ease-out;pointer-events:auto;position:relative}
+.lv-pop-x{position:absolute;top:10px;right:10px;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #d8e0ec;background:#f2f5fa;color:#0f2038;font:700 13px/1 var(--font);cursor:pointer}
+.lv-pop-x:active{transform:scale(.96)}
+/* live camera: loading screen shown until the first camera frame */
+.ld{position:absolute;inset:0;z-index:7;color:#fff;overflow:hidden;background:radial-gradient(120% 70% at 50% 38%,#2a5fae 0%,#14305c 48%,#081730 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:0 20px}
+.ld::before{content:"";position:absolute;inset:-40px;background-image:radial-gradient(rgba(255,255,255,.14) 1.2px,transparent 1.6px);background-size:26px 26px;animation:ld-drift 14s linear infinite;-webkit-mask-image:radial-gradient(70% 55% at 50% 45%,#000,transparent);mask-image:radial-gradient(70% 55% at 50% 45%,#000,transparent)}
+@keyframes ld-drift{to{transform:translate(26px,26px)}}
+.ld-stage{position:relative;width:230px;height:270px;display:grid;place-items:center;flex:none}
+.ld-pulse{position:absolute;left:50%;top:50%;width:150px;height:190px;border-radius:26px;border:2px solid rgba(243,210,122,.55);opacity:0;animation:ld-pulse 3s ease-out infinite}
+.ld-pulse.p2{animation-delay:1s}.ld-pulse.p3{animation-delay:2s}
+@keyframes ld-pulse{0%{transform:translate(-50%,-50%) scale(1);opacity:.7}100%{transform:translate(-50%,-50%) scale(1.75);opacity:0}}
+.ld-sheet{position:relative;width:150px;height:190px;border-radius:16px;background:linear-gradient(160deg,#fff,#e9eef6);box-shadow:0 18px 40px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.5) inset;padding:18px 16px;display:grid;grid-template-rows:repeat(6,1fr);gap:7px;overflow:hidden;animation:ld-float 3.6s ease-in-out infinite}
+@keyframes ld-float{0%,100%{transform:translateY(0) rotate(-1.2deg)}50%{transform:translateY(-8px) rotate(1.2deg)}}
+.ld-hd{height:9px;width:62%;border-radius:5px;background:#14305c;opacity:.85;align-self:center}
+.ld-row{display:flex;justify-content:space-between;align-items:center}
+.ld-b{width:15px;height:15px;border-radius:50%;border:2px solid #b9c6dc;background:#fff;display:block}
+.ld-b.f{animation:ld-fill 3.6s ease-in-out infinite;animation-delay:var(--d)}
+@keyframes ld-fill{0%,12%{background:#fff;border-color:#b9c6dc;transform:scale(1)}22%{background:#14305c;border-color:#14305c;transform:scale(1.18)}30%,70%{background:#14305c;border-color:#14305c;transform:scale(1)}82%,100%{background:#fff;border-color:#b9c6dc;transform:scale(1)}}
+.ld-beam{position:absolute;left:0;right:0;height:46px;top:-46px;background:linear-gradient(180deg,rgba(243,210,122,0),rgba(243,210,122,.55) 85%,rgba(255,236,170,.95));border-bottom:2px solid #fff3c4;box-shadow:0 6px 22px rgba(243,210,122,.8);animation:ld-beam 2.4s cubic-bezier(.55,.1,.45,.9) infinite}
+@keyframes ld-beam{0%{top:-46px;opacity:0}12%{opacity:1}88%{opacity:1}100%{top:190px;opacity:0}}
+.ld-br{position:absolute;width:34px;height:34px;border:4px solid var(--gold);animation:ld-breathe 2.4s ease-in-out infinite;filter:drop-shadow(0 0 6px rgba(226,180,69,.7))}
+.ld-br.tl{left:22px;top:32px;border-right:0;border-bottom:0;border-top-left-radius:12px}
+.ld-br.tr{right:22px;top:32px;border-left:0;border-bottom:0;border-top-right-radius:12px}
+.ld-br.bl{left:22px;bottom:32px;border-right:0;border-top:0;border-bottom-left-radius:12px}
+.ld-br.rb{right:22px;bottom:32px;border-left:0;border-top:0;border-bottom-right-radius:12px}
+@keyframes ld-breathe{0%,100%{transform:scale(1)}50%{transform:scale(.9)}}
+.ld-brand{text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}
+.ld-brand b{font:700 22px/1 var(--display);letter-spacing:.34em;padding-left:.34em}
+.ld-brand b i{font-style:normal;color:var(--gold2)}
+.ld-status{font-weight:600;font-size:15px;color:#dbe6f7;display:flex;align-items:center;gap:4px}
+.ld-dots i{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--gold2);margin-left:3px;animation:ld-dot 1.2s ease-in-out infinite}
+.ld-dots i:nth-child(2){animation-delay:.18s}.ld-dots i:nth-child(3){animation-delay:.36s}
+@keyframes ld-dot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+.ld-bar{width:170px;height:5px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden;position:relative;flex:none}
+.ld-bar::after{content:"";position:absolute;top:0;bottom:0;width:45%;border-radius:3px;background:linear-gradient(90deg,transparent,var(--gold),#fff3c4,var(--gold),transparent);animation:ld-slide 1.4s ease-in-out infinite}
+@keyframes ld-slide{0%{left:-50%}100%{left:105%}}
+.ld-tips{position:relative;height:20px;width:100%;text-align:center;font-size:13px;color:#a9bddb;flex:none}
+.ld-tips span{position:absolute;left:0;right:0;opacity:0;animation:ld-tip 9s infinite}
+.ld-tips span:nth-child(2){animation-delay:3s}.ld-tips span:nth-child(3){animation-delay:6s}
+@keyframes ld-tip{0%{opacity:0;transform:translateY(6px)}6%,30%{opacity:1;transform:none}36%,100%{opacity:0;transform:translateY(-6px)}}
+.ld.out{animation:ld-out .5s ease forwards;pointer-events:none}
+@keyframes ld-out{to{opacity:0;transform:scale(1.04)}}
+.live .lv-top{z-index:9}
+@media (max-height:640px){.ld{gap:14px}.ld-stage{zoom:.78}}
+@media (prefers-reduced-motion:reduce){.ld *,.ld::before{animation-duration:6s!important}}
+/* live camera: bottom buttons */
+.lv-actions{display:flex;gap:10px}.lv-actions .btn{flex:1}
+
 .lv-check{width:58px;height:58px;border-radius:50%;background:#17a35e;color:#fff;display:grid;place-items:center;font-size:34px;font-weight:700;line-height:1}
 .lv-pop-title{font:700 19px/1.2 var(--display);color:#17794a}
 .lv-pop-name{width:100%;height:auto;max-height:64px;object-fit:contain;background:#fff;border:1px solid #d8e0ec;border-radius:8px}
 .lv-pop-lbl{font-size:12px;color:#58698a;margin-top:-2px}
-.lv-pop-score{font:700 56px/1 var(--display);font-variant-numeric:tabular-nums}
+.lv-pop-score{font:700 46px/1 var(--display);font-variant-numeric:tabular-nums}
 .lv-pop-score span{font:500 24px/1 var(--display);color:#58698a}
 .lv-pop-pct{font:700 20px/1 var(--display);color:#14305c}
 .lv-pop-sub{font-size:13px;color:#58698a}
@@ -1217,6 +1264,7 @@ function lvInfo(){
   if(!LV) return; var ex=exam();
   $('#lvCount',LV.el).textContent = LV.mode==='key' ? 'Scanning the answer key' : ex.name+' · '+LV.saved+' saved';
   $('#lvLast',LV.el).textContent = LV.mode==='key' ? '' : LV.last;
+  var vbtn=$('#lvView',LV.el); if(vbtn) vbtn.textContent='View results'+(LV.saved?' ('+LV.saved+')':'');
 }
 function lvStatus(t,ok){ var s=$('#lvStatus',LV.el); if(s.textContent!==t) s.textContent=t; s.className='lv-status'+(ok?' ok':''); }
 function brackets(x,pts,color,lw){
@@ -1244,6 +1292,21 @@ function drawGuide(det,dw,vw,vh){
     brackets(x,rect,'rgba(255,255,255,.95)',6);
   }
 }
+var LD_HTML='<div class="ld" id="lvLoad" role="status" aria-live="polite"><div class="ld-stage"><span class="ld-pulse"></span><span class="ld-pulse p2"></span><span class="ld-pulse p3"></span>'+
+  '<div class="ld-sheet"><div class="ld-hd"></div>'+
+  '<div class="ld-row"><i class="ld-b f" style="--d:0s"></i><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b"></i></div>'+
+  '<div class="ld-row"><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b f" style="--d:.25s"></i><i class="ld-b"></i><i class="ld-b"></i></div>'+
+  '<div class="ld-row"><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b f" style="--d:.5s"></i><i class="ld-b"></i></div>'+
+  '<div class="ld-row"><i class="ld-b f" style="--d:.75s"></i><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b"></i></div>'+
+  '<div class="ld-row"><i class="ld-b"></i><i class="ld-b f" style="--d:1s"></i><i class="ld-b"></i><i class="ld-b"></i><i class="ld-b"></i></div>'+
+  '<div class="ld-beam"></div></div><span class="ld-br tl"></span><span class="ld-br tr"></span><span class="ld-br bl"></span><span class="ld-br rb"></span></div>'+
+  '<div class="ld-brand"><b>SCAN<i>GRADE</i></b><div class="ld-status"><span>Starting camera</span><span class="ld-dots"><i></i><i></i><i></i></span></div></div>'+
+  '<div class="ld-bar"></div><div class="ld-tips"><span>Lay the sheet flat on a table</span><span>Show all four corner squares</span><span>Hold steady until the bar fills</span></div></div>';
+function hideLoad(L){ // fade the loading screen out once the camera is showing, but keep it up long enough to read as a splash
+  if(!L||L.ldGone) return; L.ldGone=true;
+  var el=$('#lvLoad',L.el); if(!el) return;
+  setTimeout(function(){ if(!el.isConnected) return; el.classList.add('out'); setTimeout(function(){ if(el.isConnected) el.remove(); },520); }, Math.max(0,1100-(performance.now()-(L.t0||0))));
+}
 function openLive(mode){ ocrWarm();
   if(LV) return;
   if(!window.isSecureContext||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ toast('Live camera needs an https link. Opening the normal camera instead.'); pendingMode=mode; $(mode==='key'?'#keyCam':'#camIn').click(); return; }
@@ -1253,9 +1316,9 @@ function openLive(mode){ ocrWarm();
     '<div class="lv-status" id="lvStatus" role="status" aria-live="polite">Starting camera…</div>'+
     '<div class="lv-pop" id="lvPop" aria-live="polite"></div>'+
     '<div class="lv-warn" id="lvWarn" role="alert" hidden></div>'+
-    '<div class="lv-bottom"><div class="lv-bar"><i id="lvBar"></i></div><div class="lv-last" id="lvLast"></div><button class="btn" type="button" id="lvSnap">Capture now</button></div>';
+    '<div class="lv-bottom"><div class="lv-bar"><i id="lvBar"></i></div><div class="lv-last" id="lvLast"></div><div class="lv-actions"><button class="btn" type="button" id="lvSnap">Capture now</button>'+(mode==='key'?'':'<button class="btn" type="button" id="lvView">View results</button>')+'</div></div>'+LD_HTML;
   document.body.appendChild(el);
-  var L=LV={mode:mode,el:el,video:$('#lv',el),guide:$('#lg',el),state:'search',stable:0,need:4,prev:null,miss:0,saved:0,last:'',timer:null,stream:null,running:true,until:0,msg:'',msgUntil:0,ac:null,wl:null};
+  var L=LV={mode:mode,el:el,video:$('#lv',el),guide:$('#lg',el),state:'search',stable:0,need:4,prev:null,miss:0,saved:0,last:'',t0:performance.now(),ldGone:false,timer:null,stream:null,running:true,until:0,msg:'',msgUntil:0,ac:null,wl:null};
   L.video.muted=true;
   L.det=document.createElement('canvas'); L.dctx=L.det.getContext('2d',{willReadFrequently:true});
   try{ var AC=window.AudioContext||window.webkitAudioContext; if(AC) L.ac=new AC(); }catch(e){}
@@ -1263,6 +1326,7 @@ function openLive(mode){ ocrWarm();
   lvInfo();
   $('#lvClose',el).onclick=function(){ var n=L.saved; closeLive(); if(n){ tab='results'; cur=null; render(); window.scrollTo(0,0); toast('Saved '+n+' paper'+(n>1?'s':'')); } };
   $('#lvSnap',el).onclick=function(){ capture(true); };
+  var vb=$('#lvView',el); if(vb) vb.onclick=function(){ var n=L.saved; closeLive(); tab='results'; cur=null; render(); window.scrollTo(0,0); if(n) toast('Saved '+n+' paper'+(n>1?'s':'')); };
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(st){
     if(LV!==L){ st.getTracks().forEach(function(t){t.stop();}); return; }
     L.stream=st; L.video.srcObject=st; var p=L.video.play&&L.video.play(); if(p&&p.catch) p.catch(function(){});
@@ -1281,12 +1345,13 @@ function tick(){
   var L=LV; if(!L||!L.running) return;
   var v=L.video, t0=performance.now();
   if(v.readyState<2||!v.videoWidth){ L.timer=setTimeout(tick,150); return; }
+  hideLoad(L);
   var vw=v.videoWidth, vh=v.videoHeight, sc=Math.min(1,960/Math.max(vw,vh)), dw=Math.round(vw*sc), dh=Math.round(vh*sc);
   if(L.det.width!==dw||L.det.height!==dh){ L.det.width=dw; L.det.height=dh; }
   L.dctx.drawImage(v,0,0,dw,dh);
   var loc; try{ loc=OMR.locate(grayOf(L.det,dw,dh),dw,dh); }catch(e){ loc={ok:false}; }
   var det=(loc.ok&&loc.markers>=10&&inFrame(loc.corners,dw,dh))?loc.corners:null, now=performance.now();
-  if(L.state==='saving'&&now>L.until){ L.state='remove'; L.miss=0; hidePop(); }
+  if(L.state==='saving'&&now>L.until){ L.state='remove'; L.miss=0; }   // the result card stays until you close it or the next scan replaces it
   if(L.state==='remove'){
     if(det) L.miss=0; else if(++L.miss>=3){ L.state='search'; L.stable=0; L.prev=null; }
   } else if(L.state==='search'){
@@ -1311,10 +1376,10 @@ function showPop(g,n,nCheck,nameURL,rs){
   var L=LV; if(!L) return; var p=$('#lvPop',L.el); if(!p) return;
   var scoreHtml = g.total ? '<div class="lv-pop-score">'+fmtPts(g.score)+'<span> / '+fmtPts(g.max)+'</span></div><div class="lv-pop-pct">'+g.pct+'%</div>'
                           : '<div class="lv-pop-sub">No answer key yet, so there is no score.</div>';
-  p.innerHTML='<div class="lv-pop-card" role="status"><div class="lv-check" aria-hidden="true">✓</div><div class="lv-pop-title">Scan successful</div>'+(rs&&rs.set?'<div class="lv-pop-set">Set '+rs.set+(rs.ok?'':' (check)')+'</div>':'<div class="lv-pop-set" style="background:#fbeed6;color:#a8650a">Set not marked</div>')+
+  p.innerHTML='<div class="lv-pop-card" role="status"><button type="button" class="lv-pop-x" aria-label="Close result">Close ✕</button><div class="lv-check" aria-hidden="true">✓</div><div class="lv-pop-title">Scan successful</div>'+(rs&&rs.set?'<div class="lv-pop-set">Set '+rs.set+(rs.ok?'':' (check)')+'</div>':'<div class="lv-pop-set" style="background:#fbeed6;color:#a8650a">Set not marked</div>')+
     (nameURL?'<img class="lv-pop-name" alt="Student name" src="'+nameURL+'">':'')+scoreHtml+
     '<div class="lv-pop-sub">Paper '+n+' saved'+(nCheck?' · check '+nCheck+' item'+(nCheck>1?'s':''):'')+'</div></div>';
-  p.classList.add('show'); p.onclick=function(){ hidePop(); };
+  p.classList.add('show'); p.onclick=function(e){ if(e.target.closest&&e.target.closest('.lv-pop-x')) hidePop(); };
 }
 function liveWarn(kind,kicker,title,setL,sub,note){ // kind: 'gold' (no key for the shaded set) or 'red' (no set shaded)
   var L=LV; if(!L) return; var w=$('#lvWarn',L.el); if(!w) return;
