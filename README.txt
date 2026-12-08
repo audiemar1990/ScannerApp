@@ -15,9 +15,3 @@ NEW: NAME READER + ANSWER KEY SETS
   (see the "Bundle the offline name reader" step), so upload EVERYTHING again,
   including package.json and .github/workflows/build-apk.yml.
 - Shade one letter (A-E) in the Key box of each sheet so the app picks the right answer key set.
-
-SAVING FILES
-- "Download CSV" (and the answer-sheet PDF / picture) now saves straight into the phone:
-  Files app -> Documents -> ScanGrade. No sharing step needed.
-- "Share" sends the CSV through Gmail, Messenger, Bluetooth, etc.
-- Upload EVERYTHING again, including .github/workflows/build-apk.yml (it adds the storage permission).

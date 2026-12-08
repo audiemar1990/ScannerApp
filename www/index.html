@@ -74,6 +74,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .opt{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:var(--surface);font-weight:700;cursor:pointer;display:grid;place-items:center;font-size:15px}
 .opt[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:var(--on-navy)}
 .keyrow.problem{background:var(--warn-soft);border-radius:10px}
+.keyrow .pts{margin-left:auto;flex:none;width:44px;height:44px;border:2px solid var(--line);border-radius:12px;background:var(--surface);text-align:center;font-weight:700;font-size:15px;font-family:inherit;font-variant-numeric:tabular-nums;padding:0;-moz-appearance:textfield;appearance:textfield}
+.keyrow .pts::-webkit-outer-spin-button,.keyrow .pts::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.keyrow .pts.custom{border-color:var(--gold);background:var(--warn-soft)}
+.keyhead{display:flex;align-items:center;gap:6px;padding:0 0 4px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.keyhead .pc{margin-left:auto;width:44px;text-align:center}
+.keybulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.keybulk .input{width:84px;text-align:center}
+@media (max-width:420px){.keyrow{gap:5px}.keyrow .n{width:26px;padding-right:4px}.keyrow .opts{gap:5px}.keyrow .opt{width:40px;height:40px}.keyhead{gap:5px}}
 .opts{display:flex;gap:6px;flex-wrap:nowrap}
 /* score */
 .score{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
@@ -549,7 +557,8 @@ function uid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(
 
 // ---------- state ----------
 function blankKey(){ var k=[]; for(var i=0;i<100;i++)k.push(''); return k; }
-function newExam(name){ return {id:uid(),name:name,items:50,keys:{A:blankKey(),B:blankKey(),C:blankKey(),D:blankKey(),E:blankKey()},kset:'A',results:[],created:Date.now()}; }
+function blankPts(){ var k=[]; for(var i=0;i<100;i++)k.push(1); return k; }   // points per item, default 1
+function newExam(name){ return {id:uid(),name:name,items:50,keys:{A:blankKey(),B:blankKey(),C:blankKey(),D:blankKey(),E:blankKey()},pts:{A:blankPts(),B:blankPts(),C:blankPts(),D:blankPts(),E:blankPts()},multi:false,kset:'A',results:[],created:Date.now()}; }
 var S = null;
 try{ S = JSON.parse(store.get(KEYNAME)||'null'); }catch(e){ S=null; }
 if(!S || !S.exams || !S.exams.length){ var e0=newExam('Quiz 1'); S={exams:[e0],active:e0.id,sens:0.2}; }
@@ -559,15 +568,27 @@ S.exams.forEach(function(ex){
   if(!ex.keys){ ex.keys={A:(ex.key||blankKey()).slice()}; }
   delete ex.key; if(!ex.kset) ex.kset='A';
   'ABCDE'.split('').forEach(function(L){ if(!ex.keys[L]) ex.keys[L]=blankKey(); });
+  // points per item (older saves have none: every item is worth 1) and the multi-answer switch
+  if(!ex.pts) ex.pts={};
+  'ABCDE'.split('').forEach(function(L){ if(!ex.pts[L]) ex.pts[L]=blankPts(); });
+  ex.multi=!!ex.multi;
   (ex.results||[]).forEach(function(r){ if(r.s===undefined) r.s='A'; });
 });
 function save(){ store.set(KEYNAME, JSON.stringify(S)); }
 function exam(){ for(var i=0;i<S.exams.length;i++) if(S.exams[i].id===S.active) return S.exams[i]; S.active=S.exams[0].id; return S.exams[0]; }
 function keyOf(ex,set){ return (set&&ex.keys[set])||blankKey(); }
+// a key cell holds every accepted letter, e.g. "A" or "AC" (two right answers)
+function keyLetters(k){ return (k||'').split('').filter(function(c){ return c&&LET.indexOf(c)>=0; }); }
+function normKey(k){ var u={}; keyLetters(k).forEach(function(c){u[c]=1;}); return LET.split('').filter(function(c){return u[c];}).join(''); }
+function isRight(k,a){ return !!k&&!!a&&a.length===1&&LET.indexOf(a)>=0&&k.indexOf(a)>=0; }
+function fmtKey(k){ return keyLetters(k).join('/'); }
+function ptsOf(ex,set,i){ var P=ex.pts&&ex.pts[set], p=P?P[i]:1; return (typeof p==='number'&&isFinite(p)&&p>=0)?p:1; }
+function fmtPts(n){ return String(Math.round(n*100)/100); }
+function totalPts(ex,set){ var K=keyOf(ex,set), t=0; for(var i=0;i<ex.items;i++) if(K[i]) t+=ptsOf(ex,set,i); return Math.round(t*100)/100; }
 function keyCount(ex,set){ var K=keyOf(ex,set), n=0; for(var i=0;i<ex.items;i++) if(K[i]) n++; return n; }
 function setsWithKey(ex){ return LET.split('').filter(function(L){ return keyCount(ex,L)>0; }); }
 function editSet(){ var ex=exam(); return (ex.kset&&ex.keys[ex.kset])?ex.kset:'A'; }
-function keyLine(ex){ var es=editSet(); return 'Set '+es+': '+keyCount(ex,es)+' of '+ex.items+' answers set.'; }
+function keyLine(ex){ var es=editSet(); return 'Set '+es+': '+keyCount(ex,es)+' of '+ex.items+' answers set · '+fmtPts(totalPts(ex,es))+' total points.'; }
 function ksetSegHtml(ex){ var es=editSet(); return LET.split('').map(function(L){ var c=keyCount(ex,L); return '<button type="button" data-kset="'+L+'" aria-pressed="'+(L===es)+'">'+L+(c>=ex.items?' ✓':(c?' …':''))+'</button>'; }).join(''); }
 // which key to grade with: the set shaded on the sheet; if it was left blank and only one set has a key, that one
 function resolveSet(ex,det){
@@ -609,14 +630,16 @@ function urlOf(blob){ var u=URL.createObjectURL(blob); objUrls.push(u); return u
 // ---------- grading ----------
 function grade(ex, ans, set){
   var KY=keyOf(ex,set);
-  var r={correct:0,wrong:0,blank:0,multi:0,nokey:0,total:0};
+  var r={correct:0,wrong:0,blank:0,multi:0,nokey:0,total:0,score:0,max:0};
   for(var i=0;i<ex.items;i++){
     var k=KY[i], a=ans[i];
     if(!k){ r.nokey++; continue; }
-    r.total++;
-    if(a===k) r.correct++; else if(a==='-'||!a) r.blank++; else if(a==='*') r.multi++; else r.wrong++;
+    var p=ptsOf(ex,set,i);
+    r.total++; r.max+=p;
+    if(isRight(k,a)){ r.correct++; r.score+=p; } else if(a==='-'||!a) r.blank++; else if(a==='*') r.multi++; else r.wrong++;
   }
-  r.pct = r.total? Math.round(r.correct/r.total*100) : 0;
+  r.score=Math.round(r.score*100)/100; r.max=Math.round(r.max*100)/100;
+  r.pct = r.max? Math.round(r.score/r.max*100) : 0;
   return r;
 }
 function resAnswers(r){ return r.a.split(''); }
@@ -823,14 +846,15 @@ function paint(){
   if(!cur||!cur.canvas||!cur.base) return;
   var ex=exam(), KY=keyOf(ex,cur.set), ctx=cur.canvas.getContext('2d'); ctx.drawImage(cur.base,0,0); setRing(ctx);
   for(var q=1;q<=ex.items;q++){
-    var a=cur.answers[q-1], key=KY[q-1], ki=key?LET.indexOf(key):-1, m=marksFor(q);
-    if(a==='*'){ m.forEach(function(k){ ring(ctx,q,k,'#d98a0b','rgba(217,138,11,.28)'); }); if(ki>=0) ring(ctx,q,ki,'#2a62d6',null,true); continue; }
-    var ai=LET.indexOf(a); if(a==='-')ai=-1;
+    var a=cur.answers[q-1], key=KY[q-1], kis=keyLetters(key).map(function(c){return LET.indexOf(c);}), m=marksFor(q);
+    function showKey(){ kis.forEach(function(ki){ ring(ctx,q,ki,'#2a62d6',null,true); }); }
+    if(a==='*'){ m.forEach(function(k){ ring(ctx,q,k,'#d98a0b','rgba(217,138,11,.28)'); }); showKey(); continue; }
+    var ai=LET.indexOf(a); if(a==='-'||!a)ai=-1;
     if(ai>=0){
       if(!key) ring(ctx,q,ai,'#14305c','rgba(20,48,92,.18)');
-      else if(a===key) ring(ctx,q,ai,'#17a35e','rgba(23,163,94,.28)');
-      else { ring(ctx,q,ai,'#d6402f','rgba(214,64,47,.30)'); ring(ctx,q,ki,'#2a62d6',null,true); }
-    } else if(ki>=0) ring(ctx,q,ki,'#2a62d6',null,true);
+      else if(isRight(key,a)) ring(ctx,q,ai,'#17a35e','rgba(23,163,94,.28)');
+      else { ring(ctx,q,ai,'#d6402f','rgba(214,64,47,.30)'); showKey(); }
+    } else showKey();
   }
 }
 function setAnswer(q,val){ // val: letter or '-'
@@ -852,7 +876,7 @@ function refreshReview(){ // update everything that depends on answers without r
 }
 function scoreHtml(ex,g){
   var chips='<span class="chip good">'+g.correct+' correct</span><span class="chip bad">'+g.wrong+' wrong</span><span class="chip">'+g.blank+' blank</span>'+(g.multi?'<span class="chip warn">'+g.multi+' double-marked</span>':'');
-  return '<div class="score"><span class="big">'+g.correct+'</span><span class="of">/ '+g.total+'</span><span class="pct">'+g.pct+'%</span></div><div class="chips">'+chips+'</div>'+
+  return '<div class="score"><span class="big">'+fmtPts(g.score)+'</span><span class="of">/ '+fmtPts(g.max)+(g.max===g.total&&g.score===g.correct?'':' pts')+'</span><span class="pct">'+g.pct+'%</span></div><div class="chips">'+chips+'</div>'+
     (g.nokey?'<p class="small muted">'+g.nokey+' item'+(g.nokey>1?'s have':' has')+' no answer key and '+(g.nokey>1?'are':'is')+' not counted.</p>':'');
 }
 function checkItems(ex){ var l=[]; for(var q=1;q<=ex.items;q++){ var a=cur.answers[q-1]; if(a==='*'||(cur.flags[q-1]&&!cur.edited[q])) l.push(q); } return l; }
@@ -865,9 +889,9 @@ function gridHtml(ex){ var KY=keyOf(ex,cur.set);
   var h='<div class="grid">';
   for(var q=1;q<=ex.items;q++){
     var a=cur.answers[q-1], k=KY[q-1], cls='cell', top=a==='-'||!a?'–':(a==='*'?'✱':a), sub='';
-    if(k){ if(a===k) cls+=' ok'; else if(a==='*') cls+=' mu'; else cls+=' no'; if(a!==k) sub=' · key '+k; }
+    if(k){ if(isRight(k,a)) cls+=' ok'; else if(a==='*') cls+=' mu'; else cls+=' no'; if(!isRight(k,a)) sub=' · key '+fmtKey(k); }
     if(cur.flags[q-1]&&!cur.edited[q]) cls+=' flag';
-    h+='<button type="button" class="'+cls+'" data-edit="'+q+'" aria-label="Item '+q+', answer '+(a==='-'?'blank':a==='*'?'several marks':a)+(k?', key '+k:'')+'"><b>'+top+'</b><span>'+q+sub+'</span></button>';
+    h+='<button type="button" class="'+cls+'" data-edit="'+q+'" aria-label="Item '+q+', answer '+(a==='-'?'blank':a==='*'?'several marks':a)+(k?', key '+fmtKey(k):'')+'"><b>'+top+'</b><span>'+q+sub+'</span></button>';
   }
   return h+'</div>';
 }
@@ -938,7 +962,7 @@ function bindReview(){
       var id=uid(), fl=checkItems(ex).join(',');
       ex.results.push({id:id,name:cur.name.trim(),ts:Date.now(),a:cur.answers.join(''),fl:fl,img:1,s:cur.set,ocr:cur.ocrDone?1:0}); if(!cur.setOk) ex.results[ex.results.length-1].sf=1; save();
       savePics(id,cur.base,cur.nameCv);
-      var g=grade(ex,cur.answers,cur.set); toast('Saved '+(cur.name.trim()||'paper')+': '+g.correct+'/'+g.total); cur=null; tab='scan'; render(); window.scrollTo(0,0);
+      var g=grade(ex,cur.answers,cur.set); toast('Saved '+(cur.name.trim()||'paper')+': '+fmtPts(g.score)+'/'+fmtPts(g.max)); cur=null; tab='scan'; render(); window.scrollTo(0,0);
     };
     $('#discard').onclick=function(){ confirmBox({title:'Discard this scan?',msg:'This paper has not been saved. If you discard it, the scan and any changes you made are lost.',ok:'Yes, discard',onOk:function(){ cur=null; render(); }}); };
     mountSheet(cur.base);
@@ -950,7 +974,7 @@ function bindReview(){
 }
 function openEditor(q){
   var ex=exam(), k=keyOf(ex,cur.set)[q-1], a=cur.answers[q-1];
-  var h='<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-label="Item '+q+'"><div class="row" style="justify-content:space-between"><h2>Item '+q+'</h2><span class="muted">'+(k?'Key: <b>'+k+'</b>':'No key set')+'</span></div><div class="opts">';
+  var h='<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-label="Item '+q+'"><div class="row" style="justify-content:space-between"><h2>Item '+q+'</h2><span class="muted">'+(k?'Key: <b>'+fmtKey(k)+'</b>'+(ptsOf(ex,cur.set,q-1)!==1?' · '+fmtPts(ptsOf(ex,cur.set,q-1))+' pts':''):'No key set')+'</span></div><div class="opts">';
   for(var i=0;i<5;i++) h+='<button type="button" class="opt" data-set="'+LET[i]+'" aria-pressed="'+(a===LET[i])+'">'+LET[i]+'</button>';
   h+='</div><button class="btn" type="button" data-set="-">No answer</button></div></div>';
   $('#layer').innerHTML=h;
@@ -975,41 +999,19 @@ function scanHtml(){
 // ---------- saving files (works in the browser and inside the Android app) ----------
 function b64ToBytes(b64){ var bin=atob(b64), n=bin.length, u=new Uint8Array(n); for(var i=0;i<n;i++) u[i]=bin.charCodeAt(i); return u; }
 function bytesToB64(u8){ var s='', CH=0x8000; for(var i=0;i<u8.length;i+=CH) s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH)); return btoa(s); }
-var SAVE_DIR='ScanGrade', savedWhere='';
-function isNative(){ var cap=window.Capacitor; return !!(cap&&cap.isNativePlatform&&cap.isNativePlatform()); }
-function browserSave(name,u8,mime){
-  var blob=new Blob([u8],{type:mime}), url=URL.createObjectURL(blob), a=document.createElement('a');
-  a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(url); },4000);
-}
-// Share sheet (Gmail, Messenger, Bluetooth, ...). The file is written to the app cache first.
-function shareFile(name,data,mime){
-  var u8 = typeof data==='string' ? new TextEncoder().encode(data) : data;
-  var cap=window.Capacitor, P=cap&&cap.Plugins;
-  if(!isNative()){ browserSave(name,u8,mime); return Promise.resolve('saved'); }
-  if(!(P&&P.Filesystem&&P.Share)) return Promise.reject(new Error('plugins'));
-  return P.Filesystem.writeFile({path:name,data:bytesToB64(u8),directory:'CACHE'}).then(function(r){
-    return P.Share.share({title:name,url:r.uri,dialogTitle:'Share '+name});
-  }).then(function(){ return 'shared'; },function(e){ if(e&&/cancel/i.test(String(e.message||e))) return 'cancelled'; throw e; });
-}
-// Save: in the phone app the file goes straight into the phone's Documents/ScanGrade folder (no sharing needed).
-// If the phone refuses, it falls back to the share sheet so the file is never lost.
 function saveFile(name,data,mime){
   var u8 = typeof data==='string' ? new TextEncoder().encode(data) : data;
-  var cap=window.Capacitor, P=cap&&cap.Plugins;
-  savedWhere='';
-  if(!isNative()){ browserSave(name,u8,mime); return Promise.resolve('saved'); }
-  if(!(P&&P.Filesystem)) return Promise.reject(new Error('plugins'));
-  var F=P.Filesystem;
-  var perm = F.checkPermissions ? F.checkPermissions().then(function(st){
-    if(st&&st.publicStorage&&st.publicStorage!=='granted'&&F.requestPermissions) return F.requestPermissions();
-  }).catch(function(){}) : Promise.resolve();
-  return perm.then(function(){
-    return F.writeFile({path:SAVE_DIR+'/'+name,data:bytesToB64(u8),directory:'DOCUMENTS',recursive:true});
-  }).then(function(){ savedWhere='Documents/'+SAVE_DIR; return 'saved'; },function(){
-    return shareFile(name,u8,mime);   // could not write to the phone storage: let the user pick where to save
-  });
+  var cap=window.Capacitor, P=cap&&cap.Plugins, native=!!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
+  if(native){
+    if(!(P&&P.Filesystem&&P.Share)) return Promise.reject(new Error('plugins'));
+    return P.Filesystem.writeFile({path:name,data:bytesToB64(u8),directory:'CACHE'}).then(function(r){
+      return P.Share.share({title:name,url:r.uri,dialogTitle:'Save or share '+name});
+    }).then(function(){ return 'shared'; },function(e){ if(e&&/cancel/i.test(String(e.message||e))) return 'cancelled'; throw e; });
+  }
+  var blob=new Blob([u8],{type:mime}), url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+  return Promise.resolve('saved');
 }
-function savedMsg(label){ return savedWhere ? label+' saved in your phone: '+savedWhere : label+' downloaded'; }
 function saveFail(e){ toast(e&&e.message==='plugins' ? 'Saving needs the updated package.json on GitHub. See the steps.' : 'Could not save the file.'); }
 function jpegInfo(u8){ // width, height, components from the first SOF marker
   var i=2; while(i<u8.length-9){ if(u8[i]!==0xFF){ i++; continue; } var m=u8[i+1];
@@ -1052,9 +1054,9 @@ function sheetTabHtml(){
 }
 function bindSheetTab(){
   document.querySelectorAll('[data-pg]').forEach(function(b){ b.onclick=function(){ pdfSize=b.getAttribute('data-pg'); document.querySelectorAll('[data-pg]').forEach(function(x){ x.setAttribute('aria-pressed',String(x===b)); }); }; });
-  $('#dlJpg').onclick=function(){ saveFile('NJVCF-answer-sheet.jpg',sheetBytes(),'image/jpeg').then(function(r){ if(r==='saved') toast(savedMsg('Picture')); },saveFail); };
+  $('#dlJpg').onclick=function(){ saveFile('NJVCF-answer-sheet.jpg',sheetBytes(),'image/jpeg').then(function(r){ if(r==='saved') toast('Picture downloaded'); },saveFail); };
   $('#dlPdf').onclick=function(){
-    try{ var pg=PAGES[pdfSize], pdf=buildPdf(sheetBytes(),pg.w,pg.h,14); saveFile('NJVCF-answer-sheet-'+pdfSize+'.pdf',pdf,'application/pdf').then(function(r){ if(r==='saved') toast(savedMsg('PDF')); },saveFail); }
+    try{ var pg=PAGES[pdfSize], pdf=buildPdf(sheetBytes(),pg.w,pg.h,14); saveFile('NJVCF-answer-sheet-'+pdfSize+'.pdf',pdf,'application/pdf').then(function(r){ if(r==='saved') toast('PDF downloaded'); },saveFail); }
     catch(e){ toast('Could not make the PDF.'); }
   };
 }
@@ -1069,12 +1071,15 @@ function keyHtml(){
   h+='<div class="card stack"><h3>Which set?</h3><div class="seg setseg" id="ksetSeg" role="group" aria-label="Answer key set">'+ksetSegHtml(ex)+'</div><p class="small muted">Make one answer key for each set. When you scan a student sheet, the app reads the shaded letter in its <b>Key</b> box and checks it against that set.</p></div>';
   if(keyNotice) h+='<div class="notice '+(/Check items|No set was marked/.test(keyNotice)?'':'good')+'">'+esc(keyNotice)+'</div>';
   h+='<div class="card stack"><h3>Quick ways to enter the key</h3><div class="actions"><button class="btn primary" type="button" id="keyScan">Live scan key sheet</button><button class="btn" type="button" id="keyPick">From gallery</button></div><p class="small muted">Fill one answer sheet with the correct answers, shade its set letter in the Key box, and scan it. The answers go to that set by themselves. Or type or paste the letters below (they go to the set selected above).</p>';
-  h+='<div class="field"><label for="keyText">Type or paste answers</label><textarea id="keyText" class="input" placeholder="ABCDDBCAE…" autocapitalize="characters" spellcheck="false"></textarea></div><div class="actions"><button class="btn" type="button" id="keyApply">Apply letters</button><button class="btn danger" type="button" id="keyClear">Clear Set '+es+'</button></div></div>';
-  h+='<div class="card"><h3 style="margin-bottom:6px">Tap the correct answers for Set '+es+'</h3>';
+  h+='<div class="field"><label for="keyText">Type or paste answers</label><textarea id="keyText" class="input" placeholder="ABCDDBCAE…  or with several answers: A, AC, B, D" autocapitalize="characters" spellcheck="false"></textarea><p class="small muted">Letters only: one letter per item. To give an item two answers, separate the items with commas or spaces: <b>A, AC, B</b> means item 1 = A, item 2 = A or C, item 3 = B.</p></div><div class="actions"><button class="btn" type="button" id="keyApply">Apply letters</button><button class="btn danger" type="button" id="keyClear">Clear Set '+es+'</button></div></div>';
+  h+='<div class="card stack"><h3>Answers and points</h3><div class="field"><label>Right answers per item</label><div class="seg" id="multiSeg" role="group" aria-label="Right answers per item"><button type="button" data-multi="0" aria-pressed="'+(!ex.multi)+'">One answer</button><button type="button" data-multi="1" aria-pressed="'+ex.multi+'">Multiple answers</button></div><p class="small muted">'+(ex.multi?'Tap every letter that is accepted. A student gets the points if the shaded letter is any one of them.':'Tap the one correct letter. Switch to <b>Multiple answers</b> if an item can have two or more right answers.')+'</p></div>';
+  h+='<div class="field"><label for="ptsAll">Points per item</label><div class="keybulk"><input id="ptsAll" class="input" type="number" inputmode="decimal" min="0" step="0.5" value="1" aria-label="Points for every item"><button class="btn" type="button" id="ptsApply">Set all items</button></div><p class="small muted">Every item is worth 1 point unless you change it. You can also type the points for one item in the box at the right of its row.</p></div></div>';
+  h+='<div class="card"><h3 style="margin-bottom:6px">Tap the correct answers for Set '+es+'</h3><div class="keyhead"><span>Item</span><span class="pc">Pts</span></div>';
   for(var q=1;q<=ex.items;q++){
+    var kq=keyOf(ex,es)[q-1], pq=ptsOf(ex,es,q-1);
     h+='<div class="keyrow'+(keyProblems[q]?' problem':'')+'"><span class="n">'+q+'</span><div class="opts" role="group" aria-label="Item '+q+'">';
-    for(var i=0;i<5;i++) h+='<button type="button" class="opt" data-q="'+q+'" data-l="'+LET[i]+'" aria-pressed="'+(keyOf(ex,es)[q-1]===LET[i])+'">'+LET[i]+'</button>';
-    h+='</div></div>';
+    for(var i=0;i<5;i++) h+='<button type="button" class="opt" data-q="'+q+'" data-l="'+LET[i]+'" aria-pressed="'+(kq.indexOf(LET[i])>=0)+'">'+LET[i]+'</button>';
+    h+='</div><input class="pts'+(pq!==1?' custom':'')+'" type="number" inputmode="decimal" min="0" step="0.5" data-pq="'+q+'" value="'+fmtPts(pq)+'" aria-label="Points for item '+q+'"></div>';
   }
   h+='</div>';
   h+='<div class="card stack"><h3>Delete this exam</h3><p class="small muted">Removes the key and all '+ex.results.length+' saved result'+(ex.results.length===1?'':'s')+'.</p><div class="actions"><button class="btn danger" type="button" id="exDel">Delete exam</button></div></div>';
@@ -1087,15 +1092,20 @@ function bindKey(){
   $('#keyScan').onclick=function(){ openLive('key'); };
   $('#keyPick').onclick=function(){ pendingMode='key'; $('#keyGal').click(); };
   $('#keyApply').onclick=function(){
-    var s=($('#keyText').value||'').toUpperCase().replace(/[^A-E]/g,''); if(!s){ toast('Type letters A to E first'); return; }
-    var K=ex.keys[editSet()]; for(var i=0;i<Math.min(s.length,ex.items);i++) K[i]=s[i];
-    save(); keyNotice='Set '+editSet()+': applied '+Math.min(s.length,ex.items)+' answers.'+(s.length>ex.items?' '+(s.length-ex.items)+' extra letters were ignored.':''); keyProblems={}; render();
+    var raw=($('#keyText').value||'').toUpperCase(), toks;
+    if(/[\s,;|\/]/.test(raw.trim())) toks=raw.split(/[\s,;|\/]+/).map(normKey).filter(function(t){return t;}); // "A, AC, B": one token per item
+    else toks=raw.replace(/[^A-E]/g,'').split('');                                                            // "ABCD": one letter per item
+    if(!toks.length){ toast('Type letters A to E first'); return; }
+    var K=ex.keys[editSet()], nUse=Math.min(toks.length,ex.items), nMulti=0;
+    for(var i=0;i<nUse;i++){ K[i]=toks[i]; if(toks[i].length>1) nMulti++; }
+    if(nMulti) ex.multi=true;
+    save(); keyNotice='Set '+editSet()+': applied '+nUse+' answers'+(nMulti?' ('+nMulti+' with more than one right answer)':'')+'.'+(toks.length>ex.items?' '+(toks.length-ex.items)+' extra items were ignored.':''); keyProblems={}; render();
   };
   $('#keyClear').onclick=function(){
     var es=editSet(), n=keyCount(ex,es);
     if(!n){ toast('Set '+es+' is already empty'); return; }
     confirmBox({title:'Clear Set '+es+'?',msg:'This removes all '+n+' answers in the Set '+es+' answer key. Papers already saved stay, but they cannot be scored until the key is set again. This cannot be undone.',ok:'Yes, clear Set '+es,onOk:function(){
-      var K=ex.keys[es]; for(var i=0;i<100;i++) K[i]=''; save(); keyNotice=''; keyProblems={}; render(); toast('Set '+es+' cleared');
+      var K=ex.keys[es]; for(var i=0;i<100;i++){ K[i]=''; ex.pts[es][i]=1; } save(); keyNotice=''; keyProblems={}; render(); toast('Set '+es+' cleared');
     }});
   };
   $('#exDel').onclick=function(){
@@ -1104,11 +1114,24 @@ function bindKey(){
       ex.results.forEach(function(r){ IMG.del(r.id); }); S.exams=S.exams.filter(function(x){return x.id!==ex.id;}); if(!S.exams.length){ S.exams.push(newExam('Quiz 1')); } S.active=S.exams[0].id; confirmDel=false; save(); fillSel(); render(); toast('Exam deleted');
     }});
   };
+  $('#main').onchange=function(e){
+    var pi=e.target.closest&&e.target.closest('input[data-pq]'); if(!pi) return;
+    var q=+pi.getAttribute('data-pq'), v=parseFloat((pi.value||'').replace(',','.'));
+    if(!(v>=0)) v=1; v=Math.round(v*100)/100; ex.pts[editSet()][q-1]=v; pi.value=fmtPts(v); pi.classList.toggle('custom',v!==1); save();
+    var p=$('#exItems').parentNode.nextElementSibling; if(p) p.textContent=keyLine(ex);
+  };
   $('#main').onclick=function(e){
+    var ms=e.target.closest&&e.target.closest('[data-multi]'); if(ms){ ex.multi=ms.getAttribute('data-multi')==='1'; save(); render(); return; }
+    var pa=e.target.closest&&e.target.closest('#ptsApply'); if(pa){
+      var v=parseFloat(($('#ptsAll').value||'').replace(',','.')); if(!(v>=0)){ toast('Type the points, like 1 or 2'); return; }
+      v=Math.round(v*100)/100; var P=ex.pts[editSet()]; for(var j=0;j<100;j++) P[j]=v; save(); keyNotice='Set '+editSet()+': every item is now worth '+fmtPts(v)+' point'+(v===1?'':'s')+'.'; render(); return; }
     var ks=e.target.closest&&e.target.closest('[data-kset]'); if(ks){ ex.kset=ks.getAttribute('data-kset'); save(); keyNotice=''; keyProblems={}; render(); return; }
     var b=e.target.closest&&e.target.closest('.opt[data-q]'); if(!b) return;
-    var q=+b.getAttribute('data-q'), l=b.getAttribute('data-l'); var K=ex.keys[editSet()]; K[q-1]= K[q-1]===l ? '' : l; delete keyProblems[q]; save();
-    var row=b.parentNode; row.querySelectorAll('.opt').forEach(function(o){ o.setAttribute('aria-pressed',String(K[q-1]===o.getAttribute('data-l'))); }); row.parentNode.classList.remove('problem');
+    var q=+b.getAttribute('data-q'), l=b.getAttribute('data-l'); var K=ex.keys[editSet()], cu=K[q-1]||'';
+    if(ex.multi){ var set=keyLetters(cu); var at=set.indexOf(l); if(at>=0) set.splice(at,1); else set.push(l); K[q-1]=normKey(set.join('')); }  // many right answers: tap to add or remove a letter
+    else K[q-1]= cu===l ? '' : l;                                                                                                              // one right answer: tap replaces it
+    delete keyProblems[q]; save();
+    var row=b.parentNode; row.querySelectorAll('.opt').forEach(function(o){ o.setAttribute('aria-pressed',String(K[q-1].indexOf(o.getAttribute('data-l'))>=0)); }); row.parentNode.classList.remove('problem');
     var p=$('#exItems').parentNode.nextElementSibling; if(p) p.textContent=keyLine(ex); var sg=$('#ksetSeg'); if(sg) sg.innerHTML=ksetSegHtml(ex);
   };
 }
@@ -1128,14 +1151,14 @@ function resultsHtml(){
   var usedSets=LET.split('').filter(function(L){ return used[L]&&keyCount(ex,L)>0; });
   usedSets.forEach(function(L){
     var KY=keyOf(ex,L), grp=ex.results.filter(function(r){ return r.s===L; }), miss=[];
-    for(var q=1;q<=ex.items;q++){ var k=KY[q-1]; if(!k) continue; var c=0; grp.forEach(function(r){ if(r.a[q-1]===k) c++; }); miss.push({q:q,p:Math.round(c/grp.length*100)}); }
+    for(var q=1;q<=ex.items;q++){ var k=KY[q-1]; if(!k) continue; var c=0; grp.forEach(function(r){ if(isRight(k,r.a[q-1])) c++; }); miss.push({q:q,p:Math.round(c/grp.length*100)}); }
     miss.sort(function(a,b){return a.p-b.p||a.q-b.q;}); miss=miss.slice(0,5).filter(function(m){return m.p<100;});
     if(miss.length) h+='<div class="card stack"><h3>Most missed items'+(usedSets.length>1?' · Set '+L:'')+'</h3><div class="chips">'+miss.map(function(m){return '<span class="chip '+(m.p<50?'bad':'warn')+'">#'+m.q+' · '+m.p+'% correct</span>';}).join('')+'</div></div>';
   });
-  h+='<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h3>Saved papers</h3><div class="actions"><button class="btn sm" type="button" id="csvDl">Download CSV</button><button class="btn sm" type="button" id="csvShare">Share</button><button class="btn sm" type="button" id="csvCopy">Copy</button></div></div>';
+  h+='<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:4px"><h3>Saved papers</h3><div class="actions"><button class="btn sm" type="button" id="csvDl">Download CSV</button><button class="btn sm" type="button" id="csvCopy">Copy</button></div></div>';
   rs.forEach(function(r,i){
     var g=grade(ex,resAnswers(r),r.s), n=ex.results.indexOf(r)+1;
-    h+='<button type="button" class="res" data-open="'+r.id+'"><img class="nmimg" data-nm="'+r.id+'" alt="Student name" hidden><div class="nm"><b class="ttl"'+(r.name?' data-typed="1"':'')+'>'+esc(r.name||('Paper '+n))+'</b><span class="small muted">'+fmtDate(r.ts)+'</span> '+setChip(r)+(r.fl?' <span class="chip warn">check '+r.fl.split(',').length+'</span>':'')+'<div class="bar"><i class="'+(g.pct<50?'low':g.pct<75?'mid':'')+'" style="width:'+g.pct+'%"></i></div></div><div class="sc">'+g.correct+'/'+g.total+'<div class="small muted" style="font-weight:500">'+g.pct+'%</div></div></button>';
+    h+='<button type="button" class="res" data-open="'+r.id+'"><img class="nmimg" data-nm="'+r.id+'" alt="Student name" hidden><div class="nm"><b class="ttl"'+(r.name?' data-typed="1"':'')+'>'+esc(r.name||('Paper '+n))+'</b><span class="small muted">'+fmtDate(r.ts)+'</span> '+setChip(r)+(r.fl?' <span class="chip warn">check '+r.fl.split(',').length+'</span>':'')+'<div class="bar"><i class="'+(g.pct<50?'low':g.pct<75?'mid':'')+'" style="width:'+g.pct+'%"></i></div></div><div class="sc">'+fmtPts(g.score)+'/'+fmtPts(g.max)+'<div class="small muted" style="font-weight:500">'+g.pct+'%</div></div></button>';
   });
   return h+'</div>';
 }
@@ -1143,8 +1166,9 @@ function csvText(ex){
   function q(s){ s=String(s); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }
   var head=['Name','Score','Total','Percent','Saved','Set']; for(var i=1;i<=ex.items;i++) head.push('Q'+i);
   var rows=[head.map(q).join(',')];
-  LET.split('').forEach(function(L){ if(!keyCount(ex,L)) return; var key=['ANSWER KEY','','','','',L], KY=keyOf(ex,L); for(var i2=0;i2<ex.items;i2++) key.push(KY[i2]||''); rows.push(key.map(q).join(',')); });
-  ex.results.forEach(function(r,n){ var g=grade(ex,resAnswers(r),r.s), row=[r.name||('Paper '+(n+1)),g.correct,g.total,g.pct,new Date(r.ts).toLocaleString(),r.s||''];
+  LET.split('').forEach(function(L){ if(!keyCount(ex,L)) return; var key=['ANSWER KEY','','','','',L], KY=keyOf(ex,L); for(var i2=0;i2<ex.items;i2++) key.push(fmtKey(KY[i2])); rows.push(key.map(q).join(','));
+    var pr=['POINTS','','','','',L]; for(var i3=0;i3<ex.items;i3++) pr.push(KY[i3]?fmtPts(ptsOf(ex,L,i3)):''); rows.push(pr.map(q).join(',')); });
+  ex.results.forEach(function(r,n){ var g=grade(ex,resAnswers(r),r.s), row=[r.name||('Paper '+(n+1)),g.score,g.max,g.pct,new Date(r.ts).toLocaleString(),r.s||''];
     for(var j=0;j<ex.items;j++){ var a=r.a[j]; row.push(a==='-'?'':(a==='*'?'MULTI':a)); } rows.push(row.map(q).join(',')); });
   return rows.join('\r\n');
 }
@@ -1167,11 +1191,7 @@ function bindResults(){
   };
   var dl=$('#csvDl'); if(dl) dl.onclick=function(){
     var name=(ex.name.replace(/[^\w\- ]+/g,'').trim()||'results').replace(/\s+/g,'-')+'-results.csv';
-    saveFile(name,'\ufeff'+csvText(ex),'text/csv').then(function(r){ if(r==='saved') toast(savedMsg('CSV')); },saveFail);
-  };
-  var sh=$('#csvShare'); if(sh) sh.onclick=function(){
-    var name=(ex.name.replace(/[^\w\- ]+/g,'').trim()||'results').replace(/\s+/g,'-')+'-results.csv';
-    shareFile(name,'\ufeff'+csvText(ex),'text/csv').then(function(r){ if(r==='saved') toast('CSV downloaded'); },saveFail);
+    saveFile(name,'\ufeff'+csvText(ex),'text/csv').then(function(r){ if(r==='saved') toast('CSV downloaded'); },saveFail);
   };
   var cp=$('#csvCopy'); if(cp) cp.onclick=function(){ var t=csvText(ex); (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast('CSV copied');},function(){ var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('CSV copied');}catch(e){toast('Copy not allowed here');} ta.remove(); }); };
 }
@@ -1286,7 +1306,7 @@ function tick(){
 }
 function showPop(g,n,nCheck,nameURL,rs){
   var L=LV; if(!L) return; var p=$('#lvPop',L.el); if(!p) return;
-  var scoreHtml = g.total ? '<div class="lv-pop-score">'+g.correct+'<span> / '+g.total+'</span></div><div class="lv-pop-pct">'+g.pct+'%</div>'
+  var scoreHtml = g.total ? '<div class="lv-pop-score">'+fmtPts(g.score)+'<span> / '+fmtPts(g.max)+'</span></div><div class="lv-pop-pct">'+g.pct+'%</div>'
                           : '<div class="lv-pop-sub">No answer key yet, so there is no score.</div>';
   p.innerHTML='<div class="lv-pop-card" role="status"><div class="lv-check" aria-hidden="true">✓</div><div class="lv-pop-title">Scan successful</div>'+(rs&&rs.set?'<div class="lv-pop-set">Set '+rs.set+(rs.ok?'':' (check)')+'</div>':'<div class="lv-pop-set" style="background:#fbeed6;color:#a8650a">Set not marked</div>')+
     (nameURL?'<img class="lv-pop-name" alt="Student name" src="'+nameURL+'">':'')+scoreHtml+
@@ -1335,7 +1355,7 @@ function capture(manual){
       if(rec.name){ var t=document.querySelector('[data-open="'+rid+'"] .ttl'); if(t){ t.textContent=rec.name; t.setAttribute('data-typed','1'); t.hidden=false; } }
     });
     var g=grade(ex,ans,rs.set);
-    L.saved++; L.last='Paper '+ex.results.length+(rs.set?' · Set '+rs.set+(rs.ok?'':'?'):' · no set')+': '+(g.total?g.correct+'/'+g.total:'no key set')+(fl.length?' · check '+fl.length:'');
+    L.saved++; L.last='Paper '+ex.results.length+(rs.set?' · Set '+rs.set+(rs.ok?'':'?'):' · no set')+': '+(g.total?fmtPts(g.score)+'/'+fmtPts(g.max):'no key set')+(fl.length?' · check '+fl.length:'');
     showPop(g,ex.results.length,fl.length,nameURL,rs);
     beep(); L.state='saving'; L.until=performance.now()+2300; L.stable=0; L.prev=null; lvInfo();
   }catch(e){ fail('Something went wrong. Try again.'); }
