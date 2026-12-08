@@ -1,7 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Answer Sheet Scanner</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
 /* Direction: a school office tool. Navy ink on cool paper, a single brass accent, marks colored like a teacher's pen.
    Layout: one phone-width column with a bottom tab bar; the scanned sheet is the hero of the review screen. */
@@ -656,20 +655,16 @@ function warpBox(img,H,x0r,y0r,x1r,y1r,sc){
 // ---------- name reader (offline OCR; the files in www/ocr are added by the GitHub build) ----------
 var OCRB=new URL('ocr/',location.href).href.replace(/\/$/,''), OCR={loading:null};
 function withTimeout(p,ms,msg){ return new Promise(function(res,rej){ var t=setTimeout(function(){ rej(new Error(msg||'timeout')); },ms); p.then(function(v){ clearTimeout(t); res(v); },function(e){ clearTimeout(t); rej(e); }); }); }
-function ocrScript(url){ return new Promise(function(res,rej){ if(window.Tesseract) return res(); var s=document.createElement('script'); s.src=url; s.onload=function(){res();}; s.onerror=function(){ rej(new Error(url.indexOf('cdn.jsdelivr')>=0?'no internet':'bundled files missing')); }; document.head.appendChild(s); }); }
-// first choice: the files bundled inside the app (works offline). fallback: download the reader once from the internet (then it is cached)
-function ocrMake(local){
-  var url=local?OCRB+'/tesseract.min.js':'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-  return ocrScript(url).then(function(){
-    var o={logger:function(){}};
-    if(local){ o.workerPath=OCRB+'/worker.min.js'; o.corePath=OCRB; o.langPath=OCRB; o.gzip=true; o.workerBlobURL=false; o.cacheMethod='none'; }
-    return Tesseract.createWorker('eng',1,o);
+function ocrScript(url){ return new Promise(function(res,rej){ if(window.Tesseract) return res(); var s=document.createElement('script'); s.src=url; s.onload=function(){res();}; s.onerror=function(){ rej(new Error('OCR files missing in app')); }; document.head.appendChild(s); }); }
+// 100% offline: everything is loaded from the files bundled inside the app (www/ocr). No internet is ever used.
+function ocrMake(){
+  return ocrScript(OCRB+'/tesseract.min.js').then(function(){
+    return Tesseract.createWorker('eng',1,{logger:function(){},workerPath:OCRB+'/worker.min.js',corePath:OCRB,langPath:OCRB,gzip:true,workerBlobURL:false,cacheMethod:'none'});
   });
 }
 function ocrWorker(){
   if(OCR.loading) return OCR.loading;
-  OCR.loading=withTimeout(ocrMake(true),45000,'bundled files missing')
-    .catch(function(e1){ return withTimeout(ocrMake(false),60000,'no internet').catch(function(e2){ throw new Error((e1&&e1.message||'')+', '+(e2&&e2.message||'')); }); })
+  OCR.loading=withTimeout(ocrMake(),20000,'OCR files missing in app')
     .then(function(w){
       return Promise.resolve(w.setParameters({tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,'- ",tessedit_pageseg_mode:'7',preserve_interword_spaces:'1'})).then(function(){ return w; });
     });
@@ -677,6 +672,7 @@ function ocrWorker(){
   return OCR.loading;
 }
 function ocrWarm(){ ocrWorker().catch(function(){}); }
+setTimeout(ocrWarm,0);
 // crops inside the Name box, checks that something is written, and makes clean black-on-white text for the reader. null = nothing written
 function ocrPrep(src){
   var insX=Math.round(src.height*0.12), insY=Math.round(src.height*0.15), w=src.width-2*insX, h=src.height-2*insY;
@@ -693,11 +689,15 @@ function ocrPrep(src){
   for(i=0;i<256;i++) sum+=i*hist[i];
   for(i=0;i<256;i++){ wB+=hist[i]; if(!wB) continue; wF=tot-wB; if(!wF) break; sB+=i*hist[i]; mB=sB/wB; mF=(sum-sB)/wF; var bt=wB*wF*(mB-mF)*(mB-mF); if(bt>best){ best=bt; thr=i; } }
   thr=Math.max(paper*0.5,Math.min(paper*0.8,thr));
-  var pad=30, o=document.createElement('canvas'); o.width=W+2*pad; o.height=H+2*pad;
-  var ox=o.getContext('2d'); ox.fillStyle='#fff'; ox.fillRect(0,0,o.width,o.height);
-  var im=ox.createImageData(W,H), od=im.data;
-  for(i=0;i<n;i++){ px=i%W; py=(i-px)/W; var ink=g[i]<thr && !(px<band||py<band||px>=W-band||py>=H-band), q=i*4; od[q]=od[q+1]=od[q+2]=ink?0:255; od[q+3]=255; }
-  ox.putImageData(im,pad,pad); return o;
+  var bw=document.createElement('canvas'); bw.width=W; bw.height=H;
+  var bx=bw.getContext('2d'), im=bx.createImageData(W,H), od=im.data, mnX=W, mxX=-1, mnY=H, mxY=-1;
+  for(i=0;i<n;i++){ px=i%W; py=(i-px)/W; var ink=g[i]<thr && !(px<band||py<band||px>=W-band||py>=H-band), q=i*4, cc=ink?0:255; od[q]=od[q+1]=od[q+2]=cc; od[q+3]=255; if(ink){ if(px<mnX)mnX=px; if(px>mxX)mxX=px; if(py<mnY)mnY=py; if(py>mxY)mxY=py; } }
+  if(mxX<0) return null;
+  bx.putImageData(im,0,0);
+  var tw=mxX-mnX+1, th=mxY-mnY+1, k=Math.min(1,72/th), pad=24;       // smaller picture = faster reading
+  var o=document.createElement('canvas'); o.width=Math.max(8,Math.round(tw*k))+2*pad; o.height=Math.max(8,Math.round(th*k))+2*pad;
+  var ox=o.getContext('2d'); ox.fillStyle='#fff'; ox.fillRect(0,0,o.width,o.height); ox.imageSmoothingEnabled=true; ox.imageSmoothingQuality='high';
+  ox.drawImage(bw,mnX,mnY,tw,th,pad,pad,o.width-2*pad,o.height-2*pad); return o;
 }
 function cleanName(t){
   t=String(t||'').replace(/[\r\n]+/g,' ').replace(/[^A-Za-z.,'\- ]/g,'').replace(/\s+/g,' ').trim().replace(/^[.,'\- ]+|[,'\- ]+$/g,'').replace(/^[Il|]\s+/,'').replace(/\s+[Il]$/,'');
@@ -713,7 +713,7 @@ function ocrName(cv){
   }).catch(function(e){ return {text:'',done:false,off:true,err:String((e&&e.message)||e||'').slice(0,90)}; });
 }
 function setNameHint(t,bad){ var e=$('#nameHint'); if(e){ e.textContent=t||''; e.style.color=bad?'var(--bad)':''; } }
-function nameOffHint(err){ return 'Name reader could not start'+(err?' ('+err+')':'')+'. Connect to the internet once and tap Read name again, or type the name.'; }
+function nameOffHint(err){ return 'Name reader could not start'+(err?' ('+err+')':'')+'. Type the name, or reinstall the app (the offline reader files are missing).'; }
 function autoName(c,force){ // fresh scan: read the name and fill the Student name box
   if(!c||!c.nameCv) return; if(force) c.name=''; setNameHint('Reading the name…');
   ocrName(c.nameCv).then(function(r){
