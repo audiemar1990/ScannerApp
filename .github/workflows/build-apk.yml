@@ -19,7 +19,7 @@ jobs:
         run: npm install
       - name: Bundle the offline name reader (OCR) - only if www/ocr is not already in the repo
         run: |
-          if [ -f www/ocr/eng.traineddata.gz ] && [ -f www/ocr/tesseract-core-lstm.wasm.js ]; then echo "OCR files already bundled"; exit 0; fi
+          if [ -f www/ocr/eng.traineddata ] && [ -f www/ocr/tesseract-core-lstm.wasm.js ] && [ -f www/ocr/tesseract-core-simd-lstm.wasm.js ]; then echo "OCR files already bundled"; exit 0; fi
           mkdir -p www/ocr
           cp node_modules/tesseract.js/dist/tesseract.min.js www/ocr/
           cp node_modules/tesseract.js/dist/worker.min.js www/ocr/
@@ -28,11 +28,17 @@ jobs:
           f=$(find node_modules/@tesseract.js-data/eng -name 'eng.traineddata.gz' | grep best_int | head -1)
           if [ -z "$f" ]; then f=$(find node_modules/@tesseract.js-data/eng -name 'eng.traineddata.gz' | head -1); fi
           cp "$f" www/ocr/eng.traineddata.gz
+          gunzip -f www/ocr/eng.traineddata.gz
           ls -la www/ocr
       - name: Add Android
         run: |
           npx cap add android
           npx cap sync android
+      - name: Check the offline reader is inside the app
+        run: |
+          d=android/app/src/main/assets/public/ocr
+          ls -la $d
+          for f in tesseract.min.js worker.min.js tesseract-core-simd-lstm.wasm.js tesseract-core-lstm.wasm.js eng.traineddata; do test -s $d/$f || { echo "MISSING $f"; exit 1; }; done
       - name: Allow camera
         run: |
           f=android/app/src/main/AndroidManifest.xml
