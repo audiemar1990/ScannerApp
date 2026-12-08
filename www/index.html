@@ -236,6 +236,26 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
 @media (prefers-reduced-motion:reduce){.ld *,.ld::before{animation-duration:6s!important}}
 /* live camera: bottom buttons */
 .lv-actions{display:flex;gap:10px}.lv-actions .btn{flex:1}
+/* live camera: settings panel (speed / accuracy / camera) */
+.lv-gear{min-width:40px;padding:0 10px}
+.lv-top .lv-r{display:flex;gap:8px;align-items:center;min-width:0}
+.lv-set{position:absolute;left:0;right:0;bottom:0;z-index:12;max-height:78%;overflow:auto;-webkit-overflow-scrolling:touch;background:rgba(10,18,34,.985);color:#fff;border-radius:20px 20px 0 0;padding:14px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -10px 40px rgba(0,0,0,.5);animation:lvset-in .2s ease-out}
+@keyframes lvset-in{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.lv-set[hidden]{display:none}
+.lv-set h4{margin:0 0 2px;font:700 16px/1.2 var(--display)}
+.lv-set .lv-sh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.lv-set .lv-grp{border-top:1px solid rgba(255,255,255,.14);padding-top:10px;margin-top:10px;display:flex;flex-direction:column;gap:10px}
+.lv-set label{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:14px}
+.lv-set label b{color:var(--gold2);font-weight:700}
+.lv-set input[type=range]{width:100%;accent-color:var(--gold);height:28px}
+.lv-set .lv-hint{font-size:12.5px;color:#a9bddb;line-height:1.35;min-height:34px}
+.lv-set .lv-ends{display:flex;justify-content:space-between;font-size:11.5px;color:#a9bddb;margin-top:-6px}
+.lv-set .lv-row{display:flex;gap:8px;flex-wrap:wrap}
+.lv-set .lv-chip{flex:1;min-width:64px;min-height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08);color:#fff;font:600 13px/1 var(--font);cursor:pointer}
+.lv-set .lv-chip[aria-pressed=true]{background:linear-gradient(145deg,var(--gold2),var(--gold));border-color:transparent;color:#0f2a54;font-weight:700}
+.lv-set .lv-tg{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:14px}
+.lv-set .lv-note{font-size:12px;color:#a9bddb}
+.lv-fps{font-size:11.5px;color:#a9bddb;text-align:center}
 /* results tab: live scan call-to-action */
 .live-cta{position:relative;overflow:hidden;width:100%;min-height:64px;font-size:18px;letter-spacing:.01em;border-radius:16px;animation:cta-glow 2.6s ease-in-out infinite}
 .live-cta svg{width:26px;height:26px}
@@ -602,15 +622,37 @@ details summary{cursor:pointer;font-weight:600;padding:4px 0}
     for (k = 0; k < 5; k++) if (f[k] >= cut) marks.push(k);
     return marks.length === 1 ? LETTERS[marks[0]] : '*';
   }
-  function scanGray(g, w, h, T) {
-    var loc = locate(g, w, h);
+  // box-average downscale of a gray image by an integer factor f (used to find the sheet quickly on big photos)
+  function downGray(g, w, h, f) {
+    var nw = Math.floor(w / f), nh = Math.floor(h / f), o = new Uint8Array(nw * nh), x, y, i, j, s, n = f * f;
+    for (y = 0; y < nh; y++) for (x = 0; x < nw; x++) {
+      s = 0;
+      for (j = 0; j < f; j++) { var row = (y * f + j) * w + x * f; for (i = 0; i < f; i++) s += g[row + i]; }
+      o[y * nw + x] = (s / n) | 0;
+    }
+    return { g: o, w: nw, h: nh };
+  }
+  // locate the sheet. opt.locMax = longest side used for the search (0/undefined = full size). Much faster on big frames;
+  // the homography is then scaled back up so the bubbles are still read from the full-size picture.
+  function locateFast(g, w, h, locMax) {
+    var f = locMax ? Math.round(Math.max(w, h) / locMax) : 1;
+    if (f < 2) return locate(g, w, h);
+    var d = downGray(g, w, h, f), loc = locate(d.g, d.w, d.h);
+    if (!loc.ok) return loc;
+    var o = 0.5 * (f - 1);
+    loc.H = mul3([f, 0, o, 0, f, o, 0, 0, 1], loc.H);
+    loc.corners = loc.corners.map(function (p) { return [p[0] * f + o, p[1] * f + o]; });
+    return loc;
+  }
+  function scanGray(g, w, h, T, opt) {
+    var loc = locateFast(g, w, h, opt && opt.locMax);
     if (!loc.ok) return { ok: false, found: loc.found, squares: loc.squares };
     var f = readBubbles(g, w, h, loc.H), d = decide(f, T || 0.2), sf = readSet(g, w, h, loc.H), st = decideSet(sf, T || 0.2);
     return { ok: true, H: loc.H, f: f, answers: d.answers, flags: d.flags, set: st, setF: sf, markers: loc.markers, checker: loc.checker, corners: loc.corners };
   }
 
   var api = { REF: REF, N_ITEMS: N_ITEMS, LETTERS: LETTERS, qPos: qPos, bubbleCenter: bubbleCenter, proj: proj, homography: homography,
-    findSquares: findSquares, locate: locate, readBubbles: readBubbles, decide: decide, scanGray: scanGray, bilinear: bilinear, readSet: readSet, decideSet: decideSet, setCenter: setCenter };
+    findSquares: findSquares, locate: locate, locateFast: locateFast, downGray: downGray, readBubbles: readBubbles, decide: decide, scanGray: scanGray, bilinear: bilinear, readSet: readSet, decideSet: decideSet, setCenter: setCenter };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.OMR = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1275,8 +1317,9 @@ function bindResults(){
 // ---------- live auto scan ----------
 var LV=null;
 function savedFlags(r){ var f=[],i; for(i=0;i<100;i++) f.push(false); if(r.fl) r.fl.split(',').forEach(function(n){ if(+n>0) f[(+n)-1]=true; }); return f; }
-function grayOf(c,w,h){ var d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data, g=new Uint8Array(w*h); for(var i=0,j=0;i<g.length;i++,j+=4) g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8; return g; }
+function grayOf(c,w,h,keep){ var d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data, g=new Uint8Array(w*h); for(var i=0,j=0;i<g.length;i++,j+=4) g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8; if(keep) keep.d=d; return g; }
 function beep(){
+  if(S.live&&S.live.sound===false) return;
   try{ if(navigator.vibrate) navigator.vibrate(90); }catch(e){}
   try{ if(!LV||!LV.ac) return; var o=LV.ac.createOscillator(), g=LV.ac.createGain(); o.frequency.value=880; g.gain.value=0.08; o.connect(g); g.connect(LV.ac.destination); o.start(); o.stop(LV.ac.currentTime+0.12); }catch(e){}
 }
@@ -1331,37 +1374,127 @@ var LD_HTML='<div class="ld" id="lvLoad" role="status" aria-live="polite"><div c
 function hideLoad(L){ // fade the loading screen out once the camera is showing, but keep it up long enough to read as a splash
   if(!L||L.ldGone) return; L.ldGone=true;
   var el=$('#lvLoad',L.el); if(!el) return;
-  setTimeout(function(){ if(!el.isConnected) return; el.classList.add('out'); setTimeout(function(){ if(el.isConnected) el.remove(); },520); }, Math.max(0,1100-(performance.now()-(L.t0||0))));
+  setTimeout(function(){ if(!el.isConnected) return; el.classList.add('out'); setTimeout(function(){ if(el.isConnected) el.remove(); },520); }, Math.max(0,350-(performance.now()-(L.t0||0))));
+}
+// ---- live scan settings: one slider trades speed for accuracy, plus the camera controls the phone supports ----
+// det = longest side used to find the sheet, need = steady frames before it fires, tol = how much the sheet may move between frames,
+// cap = longest side of the saved shot, loc = longest side used to locate the sheet in that shot (0 = full size),
+// gap = pause between frames (ms), hold = how long the result card is kept before the next paper (ms), miss = empty frames that mean "paper removed"
+var LV_LEVELS=[
+ {n:'Fastest',  det:720,  need:2, tol:.035, cap:1280, loc:800,  gap:20,  hold:1200, miss:2, d:'Reads the moment the four corners are seen. Needs good light and a flat sheet. Faint or light shading may be missed.'},
+ {n:'Fast',     det:800,  need:2, tol:.028, cap:1600, loc:960,  gap:30,  hold:1500, miss:2, d:'Very quick. Good for most papers in good light.'},
+ {n:'Balanced', det:880,  need:3, tol:.020, cap:1800, loc:1100, gap:40,  hold:1800, miss:3, d:'Quick and reliable. Recommended for everyday use.'},
+ {n:'Accurate', det:960,  need:4, tol:.015, cap:2000, loc:1600, gap:80,  hold:2300, miss:3, d:'Waits for a steadier picture and locates the sheet in more detail.'},
+ {n:'Most accurate', det:1100, need:5, tol:.010, cap:2400, loc:0, gap:120, hold:2600, miss:3, d:'Slowest. Hold very still. Use for dim light, wrinkled sheets or when scores look off.'}];
+var LV_RES={720:[1280,720],1080:[1920,1080],2160:[3840,2160]};
+function lvDefaults(){ return {level:3,auto:true,sound:true,res:1080,zoom:null,exp:null,torch:false}; }
+function lvSet(){ var d=lvDefaults(), s=S.live||(S.live={}); for(var k in d) if(s[k]===undefined) s[k]=d[k]; s.level=Math.min(5,Math.max(1,Math.round(+s.level)||3)); return s; }
+function lvCfg(){ return LV_LEVELS[lvSet().level-1]; }
+function camAdv(L,o){ try{ var tr=L&&L.stream&&L.stream.getVideoTracks()[0]; if(tr&&tr.applyConstraints) tr.applyConstraints({advanced:[o]}).catch(function(){}); }catch(e){} }
+function camInit(L){
+  var tr=L.stream&&L.stream.getVideoTracks()[0]; if(!tr) return; var c={}; try{ c=tr.getCapabilities?tr.getCapabilities():{}; }catch(e){} L.caps=c;
+  var s=lvSet();
+  if(c.focusMode&&c.focusMode.indexOf('continuous')>=0) camAdv(L,{focusMode:'continuous'});
+  if(c.exposureMode&&c.exposureMode.indexOf('continuous')>=0) camAdv(L,{exposureMode:'continuous'});
+  if(c.whiteBalanceMode&&c.whiteBalanceMode.indexOf('continuous')>=0) camAdv(L,{whiteBalanceMode:'continuous'});
+  if(c.zoom&&s.zoom!=null) camAdv(L,{zoom:Math.min(c.zoom.max,Math.max(c.zoom.min,s.zoom))});
+  if(c.exposureCompensation&&s.exp!=null) camAdv(L,{exposureCompensation:Math.min(c.exposureCompensation.max,Math.max(c.exposureCompensation.min,s.exp))});
+  if(c.torch&&s.torch) camAdv(L,{torch:true});
+  if(lvPanelOpen()) lvPanel();
+}
+function camRefocus(L){ // tap the picture to focus again
+  var c=L.caps||{}; if(!c.focusMode) return;
+  if(c.focusMode.indexOf('single-shot')>=0){ camAdv(L,{focusMode:'single-shot'}); setTimeout(function(){ if(LV===L&&c.focusMode.indexOf('continuous')>=0) camAdv(L,{focusMode:'continuous'}); },900); }
+  else if(c.focusMode.indexOf('continuous')>=0){ camAdv(L,{focusMode:'continuous'}); }
+}
+function lvPanelOpen(){ var p=LV&&$('#lvSet',LV.el); return !!(p&&!p.hidden); }
+function lvPanel(){
+  var L=LV; if(!L) return; var p=$('#lvSet',L.el); if(!p) return; var s=lvSet(), lv=lvCfg(), c=L.caps||{}, h='', sc;
+  var keep=p.scrollTop;
+  h+='<div class="lv-sh"><h4>Scan settings</h4><button class="btn sm" type="button" id="lvSetX">Done</button></div>';
+  h+='<label for="lvLevel">Speed ⇄ Accuracy <b id="lvLevelN">'+esc(lv.n)+'</b></label>'+
+     '<input id="lvLevel" type="range" min="1" max="5" step="1" value="'+s.level+'"><div class="lv-ends"><span>⚡ Faster</span><span>More accurate 🎯</span></div>'+
+     '<div class="lv-hint" id="lvLevelD">'+esc(lv.d)+'</div>';
+  h+='<div class="lv-grp"><div class="lv-tg"><span>Auto-capture</span><input type="checkbox" id="lvAuto"'+(s.auto?' checked':'')+'></div>'+
+     '<div class="lv-tg"><span>Beep &amp; vibrate</span><input type="checkbox" id="lvSound"'+(s.sound?' checked':'')+'></div></div>';
+  h+='<div class="lv-grp"><div class="lv-note">Camera</div>';
+  if(c.zoom){ var z=s.zoom!=null?s.zoom:(L.zoomNow||c.zoom.min); h+='<label for="lvZoom">Zoom <b id="lvZoomV">'+(Math.round(z*10)/10)+'×</b></label><input id="lvZoom" type="range" min="'+c.zoom.min+'" max="'+c.zoom.max+'" step="'+(c.zoom.step||0.1)+'" value="'+z+'">'; }
+  if(c.exposureCompensation){ var e=s.exp!=null?s.exp:0; h+='<label for="lvExp">Brightness <b id="lvExpV">'+(e>0?'+':'')+(Math.round(e*10)/10)+'</b></label><input id="lvExp" type="range" min="'+c.exposureCompensation.min+'" max="'+c.exposureCompensation.max+'" step="'+(c.exposureCompensation.step||0.1)+'" value="'+e+'">'; }
+  if(c.torch) h+='<div class="lv-tg"><span>Flashlight</span><input type="checkbox" id="lvTorch"'+(s.torch?' checked':'')+'></div>';
+  h+='<label>Camera quality <b>'+(L.vw?L.vw+'×'+L.vh:'')+'</b></label><div class="lv-row">'+
+     [[720,'HD 720p'],[1080,'Full HD'],[2160,'4K']].map(function(r){ return '<button type="button" class="lv-chip" data-res="'+r[0]+'" aria-pressed="'+(s.res===r[0])+'">'+r[1]+'</button>'; }).join('')+'</div>'+
+     '<div class="lv-note">Higher quality reads small marks better but is slower. Tap the camera picture any time to focus again.</div>';
+  if(!c.zoom&&!c.exposureCompensation&&!c.torch) h+='<div class="lv-note">This browser does not allow zoom, brightness or flashlight control. Use Chrome on Android for those.</div>';
+  h+='</div><div class="lv-grp"><button type="button" class="btn sm" id="lvReset">Reset to default</button><div class="lv-fps" id="lvFps"></div></div>';
+  p.innerHTML=h; p.scrollTop=keep;
+}
+function lvPanelBind(L){
+  var p=$('#lvSet',L.el), s;
+  p.onclick=function(e){
+    var t=e.target; if(!t.closest) return; s=lvSet();
+    if(t.closest('#lvSetX')){ p.hidden=true; return; }
+    var rb=t.closest('[data-res]'); if(rb){ s.res=+rb.getAttribute('data-res'); save(); lvPanel(); lvApplyRes(L); return; }
+    if(t.closest('#lvReset')){ var d=lvDefaults(); for(var k in d) s[k]=d[k]; save(); L.zoomNow=0; if(L.caps){ if(L.caps.zoom) camAdv(L,{zoom:L.caps.zoom.min}); if(L.caps.exposureCompensation) camAdv(L,{exposureCompensation:0}); if(L.caps.torch) camAdv(L,{torch:false}); } lvPanel(); lvApplyRes(L); }
+  };
+  p.oninput=function(e){
+    var t=e.target, c=L.caps||{}; s=lvSet();
+    if(t.id==='lvLevel'){ s.level=+t.value; var lv=lvCfg(); $('#lvLevelN',p).textContent=lv.n; $('#lvLevelD',p).textContent=lv.d; L.stable=0; L.prev=null; }
+    else if(t.id==='lvZoom'){ s.zoom=+t.value; L.zoomNow=s.zoom; $('#lvZoomV',p).textContent=(Math.round(s.zoom*10)/10)+'×'; camAdv(L,{zoom:s.zoom}); }
+    else if(t.id==='lvExp'){ s.exp=+t.value; $('#lvExpV',p).textContent=(s.exp>0?'+':'')+(Math.round(s.exp*10)/10); camAdv(L,{exposureCompensation:s.exp}); }
+  };
+  p.onchange=function(e){
+    var t=e.target; s=lvSet();
+    if(t.id==='lvAuto') s.auto=t.checked; else if(t.id==='lvSound') s.sound=t.checked;
+    else if(t.id==='lvTorch'){ s.torch=t.checked; camAdv(L,{torch:s.torch}); }
+    save();
+  };
+}
+function lvApplyRes(L){
+  var tr=L.stream&&L.stream.getVideoTracks()[0], r=LV_RES[lvSet().res]||LV_RES[1080]; if(!tr||!tr.applyConstraints) return;
+  tr.applyConstraints({width:{ideal:r[0]},height:{ideal:r[1]}}).then(function(){ if(LV===L) setTimeout(function(){ if(LV===L) camInit(L); },350); }).catch(function(){});
+}
+function sched(L,delay){ // next frame: waits for a fresh camera frame when the browser can tell us, so one frame is never counted twice
+  clearTimeout(L.timer); var v=L.video, cyc=++L.cyc;
+  var go=function(){ if(cyc!==L.cyc||LV!==L||!L.running) return; L.cyc++; tick(); };
+  L.timer=setTimeout(function(){
+    if(cyc!==L.cyc||!L.running) return;
+    if(v.requestVideoFrameCallback){ L.timer=setTimeout(go,350); v.requestVideoFrameCallback(function(){ clearTimeout(L.timer); go(); }); }
+    else go();
+  },Math.max(0,delay));
 }
 function openLive(mode){ ocrWarm();
   if(LV) return;
   if(!window.isSecureContext||!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){ toast('Live camera needs an https link. Opening the normal camera instead.'); pendingMode=mode; $(mode==='key'?'#keyCam':'#camIn').click(); return; }
   var el=document.createElement('div'); el.className='live'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Live scan');
   el.innerHTML='<video id="lv" playsinline muted autoplay></video><canvas id="lg"></canvas>'+
-    '<div class="lv-top"><button class="btn sm" type="button" id="lvClose">✕ Done</button><span class="lv-pill" id="lvCount"></span></div>'+
+    '<div class="lv-top"><button class="btn sm" type="button" id="lvClose">✕ Done</button><span class="lv-r"><span class="lv-pill" id="lvCount"></span><button class="btn sm lv-gear" type="button" id="lvGear" aria-label="Scan settings">⚙ Settings</button></span></div>'+
     '<div class="lv-status" id="lvStatus" role="status" aria-live="polite">Starting camera…</div>'+
     '<div class="lv-pop" id="lvPop" aria-live="polite"></div>'+
     '<div class="lv-warn" id="lvWarn" role="alert" hidden></div>'+
-    '<div class="lv-bottom"><div class="lv-bar"><i id="lvBar"></i></div><div class="lv-last" id="lvLast"></div><div class="lv-actions"><button class="btn" type="button" id="lvSnap">Capture now</button>'+(mode==='key'?'':'<button class="btn" type="button" id="lvView">View results</button>')+'</div></div>'+LD_HTML;
+    '<div class="lv-bottom"><div class="lv-bar"><i id="lvBar"></i></div><div class="lv-last" id="lvLast"></div><div class="lv-actions"><button class="btn" type="button" id="lvSnap">Capture now</button>'+(mode==='key'?'':'<button class="btn" type="button" id="lvView">View results</button>')+'</div></div>'+
+    '<div class="lv-set" id="lvSet" hidden></div>'+LD_HTML;
   document.body.appendChild(el);
-  var L=LV={mode:mode,el:el,video:$('#lv',el),guide:$('#lg',el),state:'search',stable:0,need:4,prev:null,miss:0,saved:0,last:'',t0:performance.now(),ldGone:false,timer:null,stream:null,running:true,until:0,msg:'',msgUntil:0,ac:null,wl:null};
+  var L=LV={mode:mode,el:el,video:$('#lv',el),guide:$('#lg',el),state:'search',stable:0,need:3,prev:null,miss:0,saved:0,last:'',t0:performance.now(),ldGone:false,timer:null,cyc:0,stream:null,running:true,until:0,msg:'',msgUntil:0,ac:null,wl:null,caps:null,fps:0,lastT:0,vw:0,vh:0};
   L.video.muted=true;
   L.det=document.createElement('canvas'); L.dctx=L.det.getContext('2d',{willReadFrequently:true});
   try{ var AC=window.AudioContext||window.webkitAudioContext; if(AC) L.ac=new AC(); }catch(e){}
   try{ if(navigator.wakeLock) navigator.wakeLock.request('screen').then(function(w){ L.wl=w; }).catch(function(){}); }catch(e){}
-  lvInfo();
+  lvSet(); lvInfo(); lvPanelBind(L);
   $('#lvClose',el).onclick=function(){ var n=L.saved; closeLive(); if(n){ tab='results'; cur=null; render(); window.scrollTo(0,0); toast('Saved '+n+' paper'+(n>1?'s':'')); } };
   $('#lvSnap',el).onclick=function(){ capture(true); };
+  $('#lvGear',el).onclick=function(){ var p=$('#lvSet',el); if(p.hidden){ lvPanel(); p.hidden=false; } else p.hidden=true; };
+  L.video.onclick=function(){ camRefocus(L); if(lvPanelOpen()) $('#lvSet',el).hidden=true; };
   var vb=$('#lvView',el); if(vb) vb.onclick=function(){ var n=L.saved; closeLive(); tab='results'; cur=null; render(); window.scrollTo(0,0); if(n) toast('Saved '+n+' paper'+(n>1?'s':'')); };
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(st){
+  var rz=LV_RES[lvSet().res]||LV_RES[1080];
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:rz[0]},height:{ideal:rz[1]},frameRate:{ideal:30}},audio:false}).then(function(st){
     if(LV!==L){ st.getTracks().forEach(function(t){t.stop();}); return; }
     L.stream=st; L.video.srcObject=st; var p=L.video.play&&L.video.play(); if(p&&p.catch) p.catch(function(){});
-    try{ st.getVideoTracks()[0].applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){}); }catch(e){}
+    camInit(L);
     tick();
   }).catch(function(){ if(LV===L) closeLive(); toast('Camera is blocked. Allow camera for this site in Chrome, or use From gallery.'); });
 }
 function closeLive(){
-  var L=LV; if(!L) return; L.running=false; clearTimeout(L.timer);
+  var L=LV; if(!L) return; L.running=false; L.cyc++; clearTimeout(L.timer);
   if(L.stream) L.stream.getTracks().forEach(function(t){ t.stop(); });
   try{ if(L.wl) L.wl.release(); }catch(e){}
   try{ if(L.ac) L.ac.close(); }catch(e){}
@@ -1369,22 +1502,24 @@ function closeLive(){
 }
 function tick(){
   var L=LV; if(!L||!L.running) return;
-  var v=L.video, t0=performance.now();
-  if(v.readyState<2||!v.videoWidth){ L.timer=setTimeout(tick,150); return; }
+  var v=L.video, t0=performance.now(), cfg=lvCfg(), set=lvSet();
+  if(v.readyState<2||!v.videoWidth){ sched(L,150); return; }
   hideLoad(L);
-  var vw=v.videoWidth, vh=v.videoHeight, sc=Math.min(1,960/Math.max(vw,vh)), dw=Math.round(vw*sc), dh=Math.round(vh*sc);
+  var vw=v.videoWidth, vh=v.videoHeight, sc=Math.min(1,cfg.det/Math.max(vw,vh)), dw=Math.round(vw*sc), dh=Math.round(vh*sc);
+  if(vw!==L.vw||vh!==L.vh){ L.vw=vw; L.vh=vh; if(lvPanelOpen()) lvPanel(); }
   if(L.det.width!==dw||L.det.height!==dh){ L.det.width=dw; L.det.height=dh; }
   L.dctx.drawImage(v,0,0,dw,dh);
   var loc; try{ loc=OMR.locate(grayOf(L.det,dw,dh),dw,dh); }catch(e){ loc={ok:false}; }
-  var det=(loc.ok&&loc.markers>=10&&inFrame(loc.corners,dw,dh))?loc.corners:null, now=performance.now();
+  var det=(loc.ok&&loc.markers>=(set.level<=2?8:10)&&inFrame(loc.corners,dw,dh))?loc.corners:null, now=performance.now();
+  L.need=cfg.need;
   if(L.state==='saving'&&now>L.until){ L.state='remove'; L.miss=0; }   // the result card stays until you close it or the next scan replaces it
   if(L.state==='remove'){
-    if(det) L.miss=0; else if(++L.miss>=3){ L.state='search'; L.stable=0; L.prev=null; }
+    if(det) L.miss=0; else if(++L.miss>=cfg.miss){ L.state='search'; L.stable=0; L.prev=null; }
   } else if(L.state==='search'){
     if(det){
-      if(L.prev&&maxDisp(det,L.prev)<0.015*Math.max(dw,dh)) L.stable++; else L.stable=1;
+      if(L.prev&&maxDisp(det,L.prev)<cfg.tol*Math.max(dw,dh)) L.stable++; else L.stable=1;
       L.prev=det;
-      if(L.stable>=L.need){ capture(false); if(!LV||LV!==L) return; }
+      if(L.stable>=L.need&&set.auto&&!lvPanelOpen()){ capture(false); if(!LV||LV!==L) return; }
     } else { L.stable=0; L.prev=null; }
   }
   drawGuide(det,dw,vw,vh);
@@ -1394,9 +1529,12 @@ function tick(){
   else if(L.msg&&now<L.msgUntil) lvStatus(L.msg,false);
   else if(L.state==='saving') lvStatus('✓ Saved · '+L.last,true);
   else if(L.state==='remove') lvStatus('Saved. Swap in the next paper.',true);
+  else if(det&&!set.auto) lvStatus('Sheet found · tap Capture now',true);
   else if(det) lvStatus('Hold steady…',true);
   else lvStatus(L.mode==='key'?'Show the key sheet with all four corner squares in view':'Show all four corner squares in view',false);
-  L.timer=setTimeout(tick,Math.max(60,220-(performance.now()-t0)));
+  var done=performance.now(); L.fps=L.fps?L.fps*0.8+0.2*(1000/Math.max(1,done-(L.lastT||t0))):1000/Math.max(1,done-t0); L.lastT=done;
+  var fe=lvPanelOpen()&&$('#lvFps',L.el); if(fe) fe.textContent='Checking about '+Math.round(L.fps)+' frames per second on this phone';
+  sched(L,cfg.gap-(done-t0));
 }
 function showPop(g,n,nCheck,nameURL,rs){
   var L=LV; if(!L) return; var p=$('#lvPop',L.el); if(!p) return; hideWarn();
@@ -1427,9 +1565,9 @@ function capture(manual){
   var v=L.video; if(!v.videoWidth) return;
   var fail=function(m){ L.stable=0; L.prev=null; L.msg=m; L.msgUntil=performance.now()+1800; };
   try{
-    var vw=v.videoWidth, vh=v.videoHeight, sc=Math.min(1,2000/Math.max(vw,vh)), w=Math.round(vw*sc), h=Math.round(vh*sc);
-    var c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0,w,h);
-    var r=OMR.scanGray(grayOf(c,w,h),w,h,S.sens);
+    var cfg=lvCfg(), vw=v.videoWidth, vh=v.videoHeight, sc=Math.min(1,cfg.cap/Math.max(vw,vh)), w=Math.round(vw*sc), h=Math.round(vh*sc);
+    var c=L.capCv||(L.capCv=document.createElement('canvas')); if(c.width!==w||c.height!==h){ c.width=w; c.height=h; } c.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0,w,h);
+    var kp={}, r=OMR.scanGray(grayOf(c,w,h,kp),w,h,S.sens,{locMax:cfg.loc});
     if(!r.ok||r.markers<8){ fail('Could not read it. Hold steady and try again.'); return; }
     if(L.mode==='key'){ closeLive(); applyKeySheet(r); return; }
     var ex=exam(), ans=r.answers, fl=[], i, rs=resolveSet(ex,r.set);
@@ -1444,20 +1582,22 @@ function capture(manual){
     }
     for(i=0;i<ex.items;i++) if(ans[i]==='*'||r.flags[i]) fl.push(i+1);
     // pictures: the straightened sheet and the name the student wrote
-    var img={w:w,h:h,rgba:c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data}, baseCv=null, nameCv=null, nameURL='';
-    try{ baseCv=warp(img,r.H,SHEET_SC); nameCv=warpBox(img,r.H,NAME_BOX[0],NAME_BOX[1],NAME_BOX[2],NAME_BOX[3],NAME_SC); nameURL=nameCv.toDataURL('image/jpeg',0.88); }catch(e){}
-    var rid=uid();
+    var img={w:w,h:h,rgba:kp.d}, nameCv=null, nameURL='', rid=uid();
+    try{ nameCv=warpBox(img,r.H,NAME_BOX[0],NAME_BOX[1],NAME_BOX[2],NAME_BOX[3],NAME_SC); nameURL=nameCv.toDataURL('image/jpeg',0.88); }catch(e){}
     ex.results.push({id:rid,name:'',ts:Date.now(),a:ans.join(''),fl:fl.join(','),img:1,s:rs.set}); if(!rs.ok) ex.results[ex.results.length-1].sf=1; save();
-    savePics(rid,baseCv,nameCv);
-    if(nameCv) ocrName(nameCv).then(function(o){ // read the name in the background; it shows up in Results by itself
-      var rec=null; ex.results.forEach(function(x){ if(x.id===rid) rec=x; }); if(!rec) return;
-      if(o.done) rec.ocr=1; if(o.text&&!rec.name) rec.name=o.text; save();
-      if(rec.name){ var t=document.querySelector('[data-open="'+rid+'"] .ttl'); if(t){ t.textContent=rec.name; t.setAttribute('data-typed','1'); t.hidden=false; } }
-    });
+    setTimeout(function(){ // the straightened sheet picture and the name reading are done after the result is already on screen
+      var baseCv=null; try{ baseCv=warp(img,r.H,SHEET_SC); }catch(e){}
+      savePics(rid,baseCv,nameCv);
+      if(nameCv) ocrName(nameCv).then(function(o){
+        var rec=null; ex.results.forEach(function(x){ if(x.id===rid) rec=x; }); if(!rec) return;
+        if(o.done) rec.ocr=1; if(o.text&&!rec.name) rec.name=o.text; save();
+        if(rec.name){ var t=document.querySelector('[data-open="'+rid+'"] .ttl'); if(t){ t.textContent=rec.name; t.setAttribute('data-typed','1'); t.hidden=false; } }
+      });
+    },0);
     var g=grade(ex,ans,rs.set);
     L.saved++; L.last='Paper '+ex.results.length+(rs.set?' · Set '+rs.set+(rs.ok?'':'?'):' · no set')+': '+(g.total?fmtPts(g.score)+'/'+fmtPts(g.max):'no key set')+(fl.length?' · check '+fl.length:'');
     showPop(g,ex.results.length,fl.length,nameURL,rs);
-    beep(); L.state='saving'; L.until=performance.now()+2300; L.stable=0; L.prev=null; lvInfo();
+    beep(); L.state='saving'; L.until=performance.now()+cfg.hold; L.stable=0; L.prev=null; lvInfo();
   }catch(e){ fail('Something went wrong. Try again.'); }
 }
 
