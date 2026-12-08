@@ -4,9 +4,9 @@ HOW TO GET THE APK
    (keep the folders: .github/workflows, www). If the .github folder does not
    upload from your phone, use a computer.
 3. Open the Actions tab -> "Build APK" -> wait about 5 minutes for the green check.
-4. Open the finished run -> Artifacts -> download SheetScanner-APK (a zip) -> unzip -> app-debug.apk
+4. Open the finished run -> Artifacts -> download ScanGrade-APK (a zip) -> unzip -> app-debug.apk
 5. Copy to the phone, tap it, allow "Install unknown apps", install.
-6. Open "Sheet Scanner" and allow Camera.
+6. Open "ScanGrade" and allow Camera.
 
 NEW: NAME READER + ANSWER KEY SETS
 - The app reads the student's name from the Name box and fills the "Student name" box.

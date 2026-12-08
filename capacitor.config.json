@@ -1,6 +1,6 @@
 {
   "appId": "com.njvcf.sheetscanner",
-  "appName": "Sheet Scanner",
+  "appName": "ScanGrade",
   "webDir": "www",
   "server": { "androidScheme": "https" }
 }

@@ -1,1 +1,1 @@
-# ScannerApp
+# ScanGrade
