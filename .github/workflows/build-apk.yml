@@ -17,8 +17,9 @@ jobs:
           java-version: 17
       - name: Install packages
         run: npm install
-      - name: Bundle the offline name reader (OCR)
+      - name: Bundle the offline name reader (OCR) - only if www/ocr is not already in the repo
         run: |
+          if [ -f www/ocr/eng.traineddata.gz ] && [ -f www/ocr/tesseract-core-lstm.wasm.js ]; then echo "OCR files already bundled"; exit 0; fi
           mkdir -p www/ocr
           cp node_modules/tesseract.js/dist/tesseract.min.js www/ocr/
           cp node_modules/tesseract.js/dist/worker.min.js www/ocr/
